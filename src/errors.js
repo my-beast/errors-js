@@ -13,7 +13,7 @@
 // `privateSelector` it always leaves starred - an aria-label built from a person's name is that person's. A call is
 // recorded by method, path, status and time - never a body, a header or a query value.
 
-import { instrumentConsole, instrumentHttp } from './instrument.js';
+import { instrumentConsole, instrumentHttp, ownFramesOut } from './instrument.js';
 import { cleanFingerprint, cleanTags, levelOr, mergeTags, tagValue } from './tags.js';
 import { simplePost } from './transport.js';
 
@@ -61,7 +61,7 @@ function causeOf(value) {
         return {
             name: String(value.name || 'Error').slice(0, 200),
             message: String(value.message ?? '').slice(0, 2000),
-            stack: value.stack ? String(value.stack).slice(0, 20000) : null,
+            stack: value.stack ? ownFramesOut(String(value.stack)).slice(0, 20000) : null,
         };
     }
 
@@ -169,6 +169,8 @@ export function createErrorReporter(client, options = {}) {
 
     /** @returns {string|null} the report's reference, or null when it was not sent */
     function report({ name, message, stack, kind, causes, componentStack, level, callTags, fingerprint }) {
+        // Where the page's own code stood, not where this SDK watched it from.
+        stack = ownFramesOut(stack);
         if (!client || ignore.some((re) => re.test(message) || re.test(stack ?? ''))) return null;
         if (!admit(`${name}\n${message}\n${firstFrame(stack, message)}`)) return null;
 

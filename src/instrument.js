@@ -24,11 +24,28 @@ export function callTarget(url, base = 'http://localhost') {
     }
 }
 
-function mark(wrapper, original) {
+// A wrapper stands between the page and what it called, so its own frame is in every stack that crosses it: the
+// first frame of each "Failed to fetch" would be this file, and every failed request of an app one and the same
+// place. So each wrapper has a name nothing else has - set as it runs, where no minifier reaches it; V8 prints a
+// function's `name` in a stack, JavaScriptCore its `displayName` - and the reporter leaves the frames so named out of
+// what it sends (ownFramesOut). Where an engine prints neither (Firefox, in a minified build), the frame stays.
+const OWN_FRAME = /^\s*(?:at\s+(?:async\s+)?)?mybeast(?:Fetch|XhrOpen|XhrSend|Console)(?:\s|@|$)/;
+
+/** A stack without this SDK's own wrappers' frames; anything that is no string as it came. */
+export function ownFramesOut(stack) {
+    if (typeof stack !== 'string' || !stack.includes('mybeast')) return stack;
+
+    return stack
+        .split('\n')
+        .filter((line) => !OWN_FRAME.test(line))
+        .join('\n');
+}
+
+function mark(wrapper, alias) {
     wrapper[WRAPPED] = true;
-    // Look like the original to whoever prints or inspects it.
     try {
-        Object.defineProperty(wrapper, 'name', { value: original.name, configurable: true });
+        Object.defineProperty(wrapper, 'name', { value: alias, configurable: true });
+        Object.defineProperty(wrapper, 'displayName', { value: alias, configurable: true });
     } catch {
         /* a name that cannot be set is only a name */
     }
@@ -93,7 +110,7 @@ export function instrumentHttp(win, { record, own, base, now }) {
             }
 
             return result;
-        }, original);
+        }, 'mybeastFetch');
 
         win.fetch = wrapped;
         restores.push(() => {
@@ -113,7 +130,7 @@ export function instrumentHttp(win, { record, own, base, now }) {
                 /* see above */
             }
             return open.apply(this, arguments);
-        }, open);
+        }, 'mybeastXhrOpen');
 
         const wrappedSend = mark(function () {
             const meta = this[XHR];
@@ -127,7 +144,7 @@ export function instrumentHttp(win, { record, own, base, now }) {
                 }
             }
             return send.apply(this, arguments);
-        }, send);
+        }, 'mybeastXhrSend');
 
         proto.open = wrappedOpen;
         proto.send = wrappedSend;
@@ -169,7 +186,7 @@ export function instrumentConsole(win, record) {
                 /* see above */
             }
             return original.apply(this, arguments);
-        }, original);
+        }, 'mybeastConsole');
 
         target[level] = wrapped;
         restores.push(() => {

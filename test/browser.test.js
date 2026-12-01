@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { init } from '../src/client.js';
 import { causesOf, createErrorReporter } from '../src/errors.js';
-import { callTarget } from '../src/instrument.js';
+import { callTarget, ownFramesOut } from '../src/instrument.js';
 import { clientTokenFixture, readJson, root, schemaDir } from './fixtures.js';
 
 const { token, public_key: key } = clientTokenFixture();
@@ -104,6 +104,32 @@ test('a failed fetch nobody awaited is still an unhandled rejection: looking at 
     const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', timeout: 15_000 });
 
     assert.deepEqual(JSON.parse(result.stdout.trim().split('\n')[0]), { unhandled: true, steps: [['/api/track', 0]] });
+});
+
+test("the SDK's own wrappers are named, and their frames stay out of what is sent: a failed fetch is the page's line", async () => {
+    // As Chrome writes it, with the wrapper between the page and fetch; as Safari and Firefox write a frame.
+    const chrome = 'TypeError: Failed to fetch\n    at mybeastFetch (https://app.example.com/assets/app.js:1:5120)\n    at async save (https://app.example.com/assets/app.js:1:880)\n    at HTMLButtonElement.<anonymous> (https://app.example.com/assets/app.js:1:990)';
+    assert.equal(ownFramesOut(chrome), 'TypeError: Failed to fetch\n    at async save (https://app.example.com/assets/app.js:1:880)\n    at HTMLButtonElement.<anonymous> (https://app.example.com/assets/app.js:1:990)');
+    assert.equal(ownFramesOut('mybeastFetch@https://app.example.com/a.js:1:5\nsave@https://app.example.com/a.js:1:9'), 'save@https://app.example.com/a.js:1:9');
+    assert.equal(ownFramesOut('    at async mybeastFetch (a.js:1:5)\n    at mybeastXhrSend (a.js:2:1)\n    at mybeastConsole (a.js:3:1)\n    at mybeastXhrOpen (a.js:4:1)\n    at page (a.js:5:1)'), '    at page (a.js:5:1)');
+    // A function of the page's own that only starts the same way is the page's.
+    assert.equal(ownFramesOut('    at mybeastFetcher (a.js:1:1)\n    at fetch (a.js:2:1)'), '    at mybeastFetcher (a.js:1:1)\n    at fetch (a.js:2:1)');
+    assert.equal(ownFramesOut(null), null);
+
+    // The names are on the functions the page now calls, set as they run - a minifier does not reach them.
+    const failure = new TypeError('Failed to fetch');
+    failure.stack = chrome;
+    const win = fakeWindow({ fetch: () => Promise.reject(failure) });
+    const { sent, reporter } = setup({ win });
+    assert.deepEqual([win.fetch.name, win.fetch.displayName, win.XMLHttpRequest.prototype.send.name, win.console.error.name], ['mybeastFetch', 'mybeastFetch', 'mybeastXhrSend', 'mybeastConsole']);
+
+    await assert.rejects(win.fetch('/api/save'));
+    reporter.captureException(new Error('Could not save', { cause: failure }));
+    reporter.captureException(failure);
+
+    assert.ok(!JSON.stringify(sent.map((report) => [report.body.stack, report.body.causes])).includes('mybeast'));
+    assert.match(sent[0].body.causes[0].stack, /^TypeError: Failed to fetch\n    at async save /);
+    assert.match(sent[1].body.stack, /^TypeError: Failed to fetch\n    at async save /);
 });
 
 test('wrapping fetch changes nothing for the page: same response, same throw, Request objects, this', async () => {
