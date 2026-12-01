@@ -12,17 +12,48 @@ SDKs. Paths are below `MYBEAST_ERRORS_URL` (`…/errors`).
 | `v1/fixtures/client-token.json` | One token, fixed: the PHP SDK must mint it byte for byte, the service accept it, the JS SDK read it |
 | `v1/error-event.schema.json` | One error from a server SDK (`POST /v1/errors`, batches of up to 100, gzip) |
 | `v1/browser-error.schema.json` | One error from a page (`POST /v1/browser-errors?key=…&t=…`, text/plain) |
+| `v1/relayed-browser-errors.schema.json` | Pages' errors the host received itself and passes on (`POST /v1/relayed/browser-errors`, batches of up to 100, gzip) |
 | `v1/transaction.schema.json` | One measured request or job, when the host turned performance on (`POST /v1/transactions`, batches of up to 100, gzip) |
 | `v1/checkin.schema.json` | A host saying it can reach the service (`POST /v1/checkins`): its scheduler's hourly beat, or - `by` - the end of a request, a job or a command on a host with no scheduler |
 | `v1/task-report.schema.json` | What a host's scheduler ran, and what its schedule holds (`POST /v1/tasks`, up to 200 runs, gzip) |
 | `v1/webhook.schema.json` | What the service asks a host to do (`issue.notify`), and how it is signed |
 
-A batch (`POST /v1/errors`, `/v1/transactions`) is answered 202 `{"accepted", "duplicates", "refused": [{"event_id"
-| "id", "reason"}]}`: a refused one never fits and is not sent again. Past the project's monthly limit (its package's
+A batch (`POST /v1/errors`, `/v1/transactions`) is answered 202 `{"accepted", "duplicates", "filtered", "refused":
+[{"event_id" | "id", "reason"}]}`: a refused one never fits and is not sent again; `filtered` counts the events that met
+a filter the project set at the door (its Errors settings) and were dropped - not stored, not counted against the
+month, nothing for the SDK to do. Past the project's monthly limit (its package's
 `events_per_month`, `transactions_per_month`) the rest of the month's are refused as `monthly-limit` until the 1st (UTC):
 the SDK drops them and says so once a month. A page's error past it is answered 202 and dropped.
 
 Recordings are sessions.my-beast.com's (its own `schemas/`).
+
+## A page's errors, received by the host
+
+A host may receive its pages' errors at its own address, write them down there first, and pass them on
+(mybeast/errors-laravel's receive route; `../../../RECEIVER.md`). Its server then sends them here:
+
+`POST /v1/relayed/browser-errors`, with the server secret, `{"reports": [...]}`, gzip when it says so.
+
+- Each report is the page's own body with what the host knows about it: `received_at`, the `environment`, the
+  page's `agent` and `origin`, and who it was (`subject`, `account`, `internal`), which the host read from the page's
+  client token. The server secret vouches for all of it, as it does for an event on `/v1/errors`.
+- It goes the way a page's own report goes: the stack is mapped with the release's source maps, the platform is the
+  browser, the fingerprint is the same. So one error is one issue whichever door it came by.
+- The event's time is `received_at`. Ahead of the service's clock it is placed at now. Older than the project keeps
+  events, the report is refused.
+- A report needs an `event_id`: the host gives it one when the page sent none. Sent again, it is a duplicate.
+- `person: "withheld"` says the host knows who it was and keeps that at home. Such a report names no subject and no
+  account (one that does is refused), and Errors' pages say people aren't counted for it. A server's own event on
+  `/v1/errors` says the same with the tag `person: "withheld"` (`context.tags`), as mybeast/errors-laravel does
+  under `MYBEAST_ERRORS_SENDS=no_person` for an error that had a person.
+- The `origin` is kept as a tag and not checked against the project's list: the host checked it against its own.
+- Nothing is read from the request itself: no address, no `User-Agent`, no `Origin`.
+- It meets the project's filters as a page's own report does - an extension's code, a script a browser adds, a robot,
+  a rule of the project's own - by what the host passed on. A host that cuts the `agent` down to the browser and the
+  system leaves a robot's name out, so a robot's report is not known for one here.
+- Answered as a batch, 202 `{"accepted", "duplicates", "filtered", "refused": [{"event_id", "reason"}]}`: here a
+  host hears `monthly-limit`, which a page never does.
+- A batch of these is not a sign of life of the server: only `/v1/errors` and `/v1/checkins` are.
 
 ## The host's server API
 
