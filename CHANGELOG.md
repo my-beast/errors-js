@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+The browser records more, and the SDK now runs on a server too.
+
+- Steps before an error: every `fetch` and `XMLHttpRequest` the page makes (`http`: method, path with no query, status,
+  time) and what it writes to `console.error` and `console.warn` (`console`), each off with `http: false` /
+  `console: false`; `addBreadcrumb(message, data?)` for the page's own notes; at most 30 are kept. The older
+  `addBreadcrumb(category, message)` still works.
+- `error.cause` followed up to 4 deep, sent as `causes`.
+- `captureMessage(text, options)`, `captureException(error, { level, tags, fingerprint })`, `setTag`, `setTags` and a
+  `tags` option; `uninstall()` for tests.
+- A page left open keeps reporting: the same error is sent at most once in 5 minutes, and at most `maxReports` (10) reports
+  go in any 5 minutes - both were once per page load.
+- `@mybeast/errors/node`: a reporter for a Node 20+ process - a spool of files written before anything is sent, gzip
+  batches, uncaught exceptions and unhandled rejections, a check-in every hour, source lines, scrubbed text.
+- `@mybeast/errors/next`: the same for a Next.js 15 app, with `requestErrorHandler` for `onRequestError`; the edge
+  runtime sends each event at once.
+
 ## 0.1.1 - 2026-11-01
 
 The README: releases are staged on npm for a maintainer to approve, and the local try-out is marked as

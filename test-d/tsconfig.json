@@ -8,5 +8,5 @@
         "lib": ["es2022", "dom"],
         "skipLibCheck": false
     },
-    "files": ["check.ts"]
+    "files": ["check.ts", "server.ts"]
 }

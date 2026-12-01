@@ -2,13 +2,25 @@
 // sent to the service as they happen - POST /v1/browser-errors, a CORS-simple request that rides keepalive, so a
 // report survives the page crashing or unloading. Fire and forget: it never throws and never retries.
 //
+// What it sends besides the error: the steps before it (clicks, page changes, the page's own calls, what it wrote to
+// console.error and console.warn, its own notes), the error's `cause` chain, the host's tags and level and fingerprint.
+//
+// A page left open for a day keeps reporting: the same error is sent at most once in 5 minutes, and at most
+// `maxReports` (10) reports go in any 5 minutes - both are about time, not about the page load.
+//
 // Privacy, fail closed: breadcrumbs carry paths (never queries) and pressed controls' labels; a label leaves starred
 // unless the host gives `maskLabel` (keeping its own UI words readable and starring everything else, say), and inside
-// `privateSelector` it always leaves starred - an aria-label built from a person's name is that person's.
+// `privateSelector` it always leaves starred - an aria-label built from a person's name is that person's. A call is
+// recorded by method, path, status and time - never a body, a header or a query value.
 
+import { instrumentConsole, instrumentHttp } from './instrument.js';
+import { cleanFingerprint, cleanTags, levelOr, mergeTags, tagValue } from './tags.js';
 import { simplePost } from './transport.js';
 
-const MAX_BREADCRUMBS = 20;
+const MAX_BREADCRUMBS = 30; // the contract's limit
+const MAX_CAUSES = 4;
+const WINDOW_MS = 5 * 60 * 1000;
+const MAX_DATA = 6;
 
 // Noise that is not the host's to fix: extensions, cross-origin scripts, a benign Chrome layout warning.
 const IGNORED = [/ResizeObserver loop/i, /^Script error\.?$/i, /chrome-extension:|moz-extension:|safari-extension:/i];
@@ -43,11 +55,66 @@ function uuid() {
     return null; // the service mints one
 }
 
+/** What a thrown value says, as a cause: an error as it is, a string or anything else as a `Cause`. */
+function causeOf(value) {
+    if (value instanceof Error) {
+        return {
+            name: String(value.name || 'Error').slice(0, 200),
+            message: String(value.message ?? '').slice(0, 2000),
+            stack: value.stack ? String(value.stack).slice(0, 20000) : null,
+        };
+    }
+
+    return { name: 'Cause', message: toError(value).message.slice(0, 2000), stack: null };
+}
+
+/** The `cause` chain of an error, nearest first, up to 4 deep; a cycle ends it. */
+export function causesOf(error) {
+    const causes = [];
+    const seen = new Set([error]);
+
+    for (let current = error?.cause; current !== undefined && current !== null && causes.length < MAX_CAUSES; current = current?.cause) {
+        if (seen.has(current)) break;
+        seen.add(current);
+        causes.push(causeOf(current));
+        if (typeof current !== 'object') break; // a string has no cause of its own
+    }
+
+    return causes;
+}
+
+/** The first frame of a stack: the line Chrome prints before it ("TypeError: msg") is not one. */
+function firstFrame(stack, message) {
+    const head = String(message).split('\n')[0];
+    const line = String(stack ?? '')
+        .split('\n')
+        .map((l) => l.trim())
+        .find((l) => l !== '' && !(head !== '' && l.includes(head)));
+
+    return line ?? '';
+}
+
+/** Keeps a breadcrumb's `data` to what the contract takes: at most 6 entries of string, number, boolean or null. */
+function cleanData(data) {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return undefined;
+
+    const out = {};
+    for (const key of Object.keys(data)) {
+        if (Object.keys(out).length >= MAX_DATA) break;
+        const value = data[key];
+        if (typeof value === 'string') out[key] = value.slice(0, 100);
+        else if (typeof value === 'boolean' || value === null || (typeof value === 'number' && Number.isFinite(value))) out[key] = value;
+    }
+
+    return Object.keys(out).length > 0 ? out : undefined;
+}
+
 /**
  * @param {ReturnType<import('./client.js').init>} client
  * @param {{
  *   window?: Window, fetch?: typeof fetch,
  *   release?: string|null, maxReports?: number, ignore?: RegExp[], privateSelector?: string,
+ *   http?: boolean, console?: boolean, tags?: object, now?: () => number,
  *   currentPage?: () => (string|null), currentRecording?: () => ({id: string, startedAt: number}|null),
  *   maskLabel?: (label: string, element: Element) => string, onReported?: (detail: object) => void,
  * }} options
@@ -55,63 +122,145 @@ function uuid() {
 export function createErrorReporter(client, options = {}) {
     const win = options.window ?? globalThis.window;
     const send = options.fetch ?? ((...args) => globalThis.fetch(...args));
+    const now = options.now ?? (() => Date.now());
     const maxReports = options.maxReports ?? 10;
     const ignore = [...IGNORED, ...(options.ignore ?? [])];
     const privateSelector = options.privateSelector ?? '[data-mybeast-private]';
     const breadcrumbs = [];
-    const seen = new Set();
-    let sent = 0;
+    let tags = cleanTags(options.tags);
+    const lastSent = new Map(); // the same error -> when it was last sent
+    let stamps = []; // when each report in the last 5 minutes was sent
     let lastReference = null;
+    let restore = null;
 
-    function addBreadcrumb(category, message) {
-        breadcrumbs.push({ at: new Date().toISOString().slice(11, 23), category, message: String(message).slice(0, 200) });
+    function crumb(category, message, data = undefined, max = 200) {
+        const entry = { at: new Date(now()).toISOString().slice(11, 23), category, message: String(message).slice(0, max) };
+        const clean = cleanData(data);
+        if (clean) entry.data = clean;
+        breadcrumbs.push(entry);
         if (breadcrumbs.length > MAX_BREADCRUMBS) breadcrumbs.shift();
     }
 
-    /** @returns {string|null} the report's reference, or null when it was not sent (ignored, a repeat, over the cap) */
-    function captureException(value, { kind = 'manual', componentStack = null } = {}) {
+    /**
+     * The page's own note. (message, data?) - the older (category, message) still works: a string second argument is
+     * the message, the first its category.
+     */
+    function addBreadcrumb(message, data) {
+        try {
+            if (typeof data === 'string') crumb(String(message).slice(0, 30), data);
+            else crumb('note', message, data);
+        } catch {
+            /* a note must never become the error */
+        }
+    }
+
+    /** True when this error may go out now - and records that it does: the same one once in 5 minutes, any 10 in 5 minutes. */
+    function admit(key) {
+        const at = now();
+        for (const [known, when] of lastSent) if (at - when >= WINDOW_MS) lastSent.delete(known);
+        stamps = stamps.filter((when) => at - when < WINDOW_MS);
+
+        if (lastSent.has(key) || stamps.length >= maxReports) return false;
+
+        lastSent.set(key, at);
+        stamps.push(at);
+        return true;
+    }
+
+    /** @returns {string|null} the report's reference, or null when it was not sent */
+    function report({ name, message, stack, kind, causes, componentStack, level, callTags, fingerprint }) {
+        if (!client || ignore.some((re) => re.test(message) || re.test(stack ?? ''))) return null;
+        if (!admit(`${name}\n${message}\n${firstFrame(stack, message)}`)) return null;
+
+        const eventId = uuid();
+        const recording = options.currentRecording?.() ?? null;
+        const merged = mergeTags(tags, callTags);
+        const body = {
+            ...(eventId ? { event_id: eventId } : {}),
+            name: name.slice(0, 200),
+            message: message.slice(0, 2000),
+            kind,
+            ...(levelOr(level, null) ? { level } : {}),
+            url: win?.location?.pathname ?? '/',
+            stack: stack ? stack.slice(0, 20000) : null,
+            ...(causes?.length ? { causes } : {}),
+            component: options.currentPage?.() ?? null,
+            component_stack: componentStack ? String(componentStack).slice(0, 5000) : null,
+            breadcrumbs: [...breadcrumbs],
+            ...(Object.keys(merged).length > 0 ? { tags: merged } : {}),
+            ...(fingerprint ? { fingerprint } : {}),
+            release: options.release ?? client.release ?? null,
+            env: client.env,
+            ...(recording
+                ? { recording_id: recording.id, recording_at_ms: Math.max(0, Math.round(now() - recording.startedAt)) }
+                : {}),
+        };
+
+        send(client.ingestUrl('/v1/browser-errors'), simplePost(JSON.stringify(body), { keepalive: true })).catch(() => {});
+
+        lastReference = eventId ? referenceFor(eventId) : null;
+        options.onReported?.({ name: body.name, message: body.message, reference: lastReference });
+
+        return lastReference;
+    }
+
+    /**
+     * @param {unknown} value
+     * @param {{kind?: string, componentStack?: string|null, level?: string, tags?: object, fingerprint?: string[]}} [opts]
+     * @returns {string|null} the report's reference, or null when it was not sent (ignored, a repeat, over the cap)
+     */
+    function captureException(value, { kind = 'manual', componentStack = null, level, tags: callTags, fingerprint } = {}) {
         try {
             const error = toError(value);
-            const name = error.name || 'Error';
-            const message = error.message || 'Unknown error';
-            const stack = error.stack || '';
 
-            if (!client || ignore.some((re) => re.test(message) || re.test(stack))) return null;
-
-            const key = `${name}:${message}`;
-            if (seen.has(key) || sent >= maxReports) return null;
-            seen.add(key);
-            sent += 1;
-
-            const eventId = uuid();
-            const recording = options.currentRecording?.() ?? null;
-            const body = {
-                ...(eventId ? { event_id: eventId } : {}),
-                name: name.slice(0, 200),
-                message: message.slice(0, 2000),
+            return report({
+                name: String(error.name || 'Error'),
+                message: String(error.message || 'Unknown error'),
+                stack: String(error.stack || ''),
                 kind,
-                url: win?.location?.pathname ?? '/',
-                stack: stack.slice(0, 20000) || null,
-                component: options.currentPage?.() ?? null,
-                component_stack: componentStack ? String(componentStack).slice(0, 5000) : null,
-                breadcrumbs: [...breadcrumbs],
-                release: options.release ?? client.release ?? null,
-                env: client.env,
-                ...(recording
-                    ? { recording_id: recording.id, recording_at_ms: Math.max(0, Math.round(Date.now() - recording.startedAt)) }
-                    : {}),
-            };
-
-            send(client.ingestUrl('/v1/browser-errors'), simplePost(JSON.stringify(body), { keepalive: true })).catch(() => {});
-
-            lastReference = eventId ? referenceFor(eventId) : null;
-            options.onReported?.({ name, message, reference: lastReference });
-
-            return lastReference;
+                causes: causesOf(error),
+                componentStack,
+                level,
+                callTags,
+                fingerprint: cleanFingerprint(fingerprint),
+            });
         } catch {
             return null; // Reporting must never become the error.
         }
     }
+
+    /** Something the page says in words: no error object, no stack. */
+    function captureMessage(text, { level, tags: callTags, fingerprint } = {}) {
+        try {
+            return report({
+                name: 'Message',
+                message: String(text ?? '') || 'Empty message',
+                stack: null,
+                kind: 'message',
+                level,
+                callTags,
+                fingerprint: cleanFingerprint(fingerprint),
+            });
+        } catch {
+            return null;
+        }
+    }
+
+    function setTag(name, value) {
+        try {
+            if (value === undefined || value === null) {
+                delete tags[name]; // no value: the tag goes
+                return;
+            }
+            const clean = tagValue(value);
+            // Through cleanTags, so a name or a count that does not fit is dropped like anywhere else.
+            if (clean !== undefined) tags = cleanTags({ ...tags, [name]: clean });
+        } catch {
+            /* see above */
+        }
+    }
+
+    const setTags = (values) => Object.entries(values ?? {}).forEach(([name, value]) => setTag(name, value));
 
     function label(element) {
         const text = element.getAttribute('aria-label') || element.textContent?.trim().slice(0, 40) || element.tagName.toLowerCase();
@@ -119,44 +268,71 @@ export function createErrorReporter(client, options = {}) {
         return options.maskLabel ? options.maskLabel(text, element) : star(text);
     }
 
-    /** Listens on the window: call once, before the app renders. */
+    /** Listens on the window: call once, before the app renders. A second call does nothing. */
     function install() {
-        if (!win) return;
+        if (!win || !client || restore) return;
 
-        win.addEventListener('error', (event) => {
+        const onError = (event) => {
             // A failed <img>/<script> load fires here too, without an error object.
             if (event.error) captureException(event.error, { kind: 'error' });
             else if (event.message) captureException(new Error(event.message), { kind: 'error' });
-        });
+        };
+        const onRejection = (event) => captureException(event.reason, { kind: 'unhandledrejection' });
+        const onPop = () => crumb('navigation', win.location.pathname);
+        const onClick = (event) => {
+            const target = event.target;
+            const element = target && typeof target.closest === 'function' ? target.closest('button, a, [role="button"]') : null;
+            if (!element) return;
+            if (element.tagName === 'A') {
+                crumb('ui.click', `link → ${pathOnly(element.getAttribute('href') || '', win.location.href)}`);
+                return;
+            }
+            crumb('ui.click', label(element));
+        };
 
-        win.addEventListener('unhandledrejection', (event) => {
-            captureException(event.reason, { kind: 'unhandledrejection' });
-        });
+        win.addEventListener('error', onError);
+        win.addEventListener('unhandledrejection', onRejection);
+        win.addEventListener('popstate', onPop);
+        win.document?.addEventListener('click', onClick, true);
 
-        win.addEventListener('popstate', () => addBreadcrumb('navigation', win.location.pathname));
+        const undo = [];
+        if (options.http !== false) {
+            undo.push(
+                instrumentHttp(win, {
+                    record: (message, data) => crumb('http', message, data),
+                    own: (url) => client.isOwn(url, win.location?.href),
+                    base: () => win.location?.href ?? 'http://localhost',
+                    now,
+                }),
+            );
+        }
+        if (options.console !== false) undo.push(instrumentConsole(win, (level, text) => crumb('console', text, { level }, 300)));
 
-        win.document?.addEventListener(
-            'click',
-            (event) => {
-                const target = event.target;
-                const element = target && typeof target.closest === 'function' ? target.closest('button, a, [role="button"]') : null;
-                if (!element) return;
-                if (element.tagName === 'A') {
-                    addBreadcrumb('ui.click', `link → ${pathOnly(element.getAttribute('href') || '', win.location.href)}`);
-                    return;
-                }
-                addBreadcrumb('ui.click', label(element));
-            },
-            true,
-        );
+        restore = () => {
+            win.removeEventListener?.('error', onError);
+            win.removeEventListener?.('unhandledrejection', onRejection);
+            win.removeEventListener?.('popstate', onPop);
+            win.document?.removeEventListener?.('click', onClick, true);
+            undo.forEach((fn) => fn());
+        };
+    }
+
+    /** Takes back what install() put on the window - the listeners, fetch, XMLHttpRequest and console. For tests. */
+    function uninstall() {
+        restore?.();
+        restore = null;
     }
 
     return {
         install,
+        uninstall,
         captureException,
+        captureMessage,
+        setTag,
+        setTags,
         addBreadcrumb,
         /** A page change the router made (history.pushState fires no event): its path only. */
-        navigated: (url) => addBreadcrumb('navigation', pathOnly(url, win?.location?.href)),
+        navigated: (url) => crumb('navigation', pathOnly(url, win?.location?.href)),
         lastReference: () => lastReference,
         /** React 19 root options: errors React caught (boundaries) and ones it could not (the app unmounts). */
         reactRootOptions: ({ onUncaught } = {}) => ({

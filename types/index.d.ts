@@ -30,6 +30,8 @@ export interface ErrorsClient {
     subject: string | null;
     tokenUrl: string | null;
     ingestUrl(path: string): string;
+    /** Is this address the SDK's own - the service, or the host's token address? Such calls are no step before an error. */
+    isOwn(url: string, base?: string): boolean;
     /** A token for another project is ignored. */
     setToken(token: string): void;
     /** Asks for a fresh token now (once at a time); never throws. */
@@ -47,12 +49,26 @@ export interface ReportedDetail {
     reference: string | null;
 }
 
+/** How serious: `error` unless said. */
+export type Level = 'warning' | 'error' | 'fatal';
+
+/** The host's own facts to tell events apart by. Names `^[a-z][a-z0-9_.-]{0,31}$`, values up to 200 characters, at most 20; a bad one is dropped silently. */
+export type Tags = Record<string, string | number | boolean>;
+
 export interface ErrorReporterOptions {
     window?: Window;
     fetch?: typeof fetch;
     release?: string | null;
-    /** At most this many reports per page load. Default 10. */
+    /** At most this many reports in any 5 minutes (the same error: once in 5 minutes). Default 10. */
     maxReports?: number;
+    /** Steps before an error: the page's own fetch and XMLHttpRequest calls (method, path, status, time - never a body or a query). Default true. */
+    http?: boolean;
+    /** Steps before an error: what the page writes with console.error and console.warn, cut to 300 characters. Default true. */
+    console?: boolean;
+    /** Kept for every report; `setTag` changes them later. */
+    tags?: Tags;
+    /** The clock in milliseconds (for tests). Default `Date.now`. */
+    now?: () => number;
     /** Messages or stacks to drop, besides the known noise. */
     ignore?: RegExp[];
     /** Labels inside are always starred. Default `[data-mybeast-private]`. */
@@ -66,17 +82,35 @@ export interface ErrorReporterOptions {
     onReported?: (detail: ReportedDetail) => void;
 }
 
-export type ErrorKind = 'manual' | 'error' | 'unhandledrejection' | 'react';
+export type ErrorKind = 'manual' | 'error' | 'unhandledrejection' | 'react' | 'message';
 
 export interface ReactErrorInfo {
     componentStack?: string | null;
 }
 
+export interface CaptureOptions {
+    level?: Level;
+    /** For this report only, beside the reporter's. */
+    tags?: Tags;
+    /** The page's own grouping, instead of the service's: at most 10 strings of up to 200 characters. */
+    fingerprint?: string[];
+}
+
 export interface ErrorReporter {
-    /** Listens on the window: call once, before the app renders. */
+    /** Listens on the window and records the page's calls and console: call once, before the app renders. A second call does nothing. */
     install(): void;
-    /** The report's reference, or null when it was not sent (ignored, a repeat, over the cap). */
-    captureException(value: unknown, options?: { kind?: ErrorKind; componentStack?: string | null }): string | null;
+    /** Takes back what `install` put on the window: listeners, fetch, XMLHttpRequest, console. For tests. */
+    uninstall(): void;
+    /** The report's reference, or null when it was not sent (ignored, a repeat within 5 minutes, over the cap). */
+    captureException(value: unknown, options?: CaptureOptions & { kind?: ErrorKind; componentStack?: string | null }): string | null;
+    /** Something the page says in words, with no error object. */
+    captureMessage(text: string, options?: CaptureOptions): string | null;
+    /** Kept for every later report; a null or undefined value takes the tag away. */
+    setTag(name: string, value: string | number | boolean | null | undefined): void;
+    setTags(tags: Record<string, string | number | boolean | null | undefined>): void;
+    /** The page's own note, a step before an error (category `note`); `data`: at most 6 entries of string, number, boolean or null. At most 30 steps are kept, oldest dropped. */
+    addBreadcrumb(message: string, data?: Record<string, string | number | boolean | null>): void;
+    /** @deprecated The older form: the first argument is the category. */
     addBreadcrumb(category: string, message: string): void;
     /** A page change the router made (history.pushState fires no event): its path only. */
     navigated(url: string): void;

@@ -1,8 +1,10 @@
 # @mybeast/errors
 
-The browser SDK of **Errors** (services.my-beast.com/errors): uncaught errors, unhandled rejections and React's own,
-with a breadcrumb trail of clicks and page changes. It is plain ES modules, with no framework and no build step of its
-own. Its imports are bare names, so a page needs a bundler (Vite, as a Laravel app has) or an import map.
+The JavaScript SDK of **Errors** (services.my-beast.com/errors). In the browser: uncaught errors, unhandled
+rejections and React's own, with the steps before them - clicks, page changes, the page's own calls, what it wrote to
+the console. On a server: a Node process (`@mybeast/errors/node`) and a Next.js app (`@mybeast/errors/next`). It is
+plain ES modules, with no framework, no dependency and no build step of its own. The browser's imports are bare names,
+so a page needs a bundler (Vite, as a Laravel app has) or an import map.
 Session recording is a separate product: `@mybeast/sessions`.
 
 ## Install
@@ -43,6 +45,10 @@ const errors = createErrorReporter(client, {
     privateSelector: '[data-mybeast-private]',        // labels inside are always starred
     currentRecording: () => null,                     // @mybeast/sessions' current recording, when you use both
     onReported: ({ reference }) => {},                // e.g. show the reference on a crash screen
+    http: true,                                       // steps: the page's own fetch / XMLHttpRequest calls (false turns it off)
+    console: true,                                    // steps: console.error and console.warn (false turns it off)
+    tags: { region: 'eu' },                           // facts to tell events apart by, on every report
+    maxReports: 10,                                   // at most this many reports in any 5 minutes
 });
 errors.install();                                     // once, before the app renders
 
@@ -50,6 +56,40 @@ errors.install();                                     // once, before the app re
 // A router's page change (pushState fires no event): errors.navigated(url)
 // After a new page's props: client.setToken(newToken)
 ```
+
+### What the page records, and what you add
+
+Besides the error, a report carries the steps before it (at most 30, oldest dropped) and, when the error has them, its
+causes:
+
+- **`ui.click`, `navigation`** - a pressed control's label (starred, see below) and the page's changes: the path only.
+- **`http`** - every `fetch` and `XMLHttpRequest` the page makes, noted when it ends: the path with no query (another
+  origin: its host and path), and `{method, status, ms}` - status `0` when nothing answered. Never a body, a header or
+  a query value. The SDK's own calls and the token address are left out. The wrapping changes nothing for the page:
+  same promise, same errors, and a second `install()` does not wrap twice. `http: false` turns it off.
+- **`console`** - what the page writes with `console.error` and `console.warn`: strings joined, anything else by its type
+  (`[object]`, `[Error: message]`), cut to 300 characters. The console still prints it. `console: false` turns it off.
+- **`note`** - your own: `errors.addBreadcrumb('Opened the import wizard', { step: 2 })`. `data` keeps at most 6
+  entries of string, number, boolean or null.
+- **The cause chain** - `error.cause`, up to 4 deep, each with its name, message and stack. A cycle ends it, and a
+  cause that is no error (a string) is a `Cause`.
+
+From code:
+
+```js
+errors.captureException(error, { level: 'warning', tags: { job: 'import' }, fingerprint: ['import', 'failed'] });
+errors.captureMessage('Import finished with gaps', { level: 'warning' });   // something said in words: no stack
+errors.setTag('plan', 'pro');                       // kept for every later report; a null value takes it away
+errors.setTags({ region: 'eu', seats: 4 });
+```
+
+`level` is `warning`, `error` (the default) or `fatal`. A `fingerprint` is your own grouping, instead of the service's.
+**Tags** are facts about the page (`region: eu`), never about a person - who it was comes from the token. A name is
+`^[a-z][a-z0-9_.-]{0,31}$`, a value a string, number or boolean of up to 200 characters, and at most 20 are kept: one
+that does not fit is dropped without a word, never thrown.
+
+`errors.uninstall()` takes back what `install()` put on the window (listeners, `fetch`, `XMLHttpRequest`, `console`),
+for tests.
 
 **A page left open stays someone's.** A token lives 30 minutes (`token_ttl`). Two minutes before it runs out, and when
 the tab comes back into view, the client asks for a fresh one: from `token_url` in the config (mybeast/errors-laravel
@@ -63,13 +103,148 @@ guest. The token address must be a path on the page's own origin, because the se
 - **Who it was** comes from the token only. A token for another project is ignored, and the page reports as a guest.
 - **Requests** are CORS-simple: a `text/plain` body, with the public key and the token in the query. They ride
   `fetch(…, { keepalive: true })`, so a report survives the page crashing or unloading. A preflighted request would not.
-- **A crash loop** sends at most 10 reports per page load, repeats are sent once, and known noise (extensions,
-  `ResizeObserver`) is dropped.
+- **A page left open keeps reporting, and a crash loop stays quiet:** the same error (name, message, first stack line)
+  is sent at most once in 5 minutes, and at most 10 reports (`maxReports`) go in any 5 minutes. Known noise
+  (extensions, `ResizeObserver`) is dropped.
+- **The steps** are paths, methods, statuses and times - see above. Console lines are text the page wrote itself, so keep
+  a person's name out of what you log; the service scrubs e-mail addresses, tokens and the like again on arrival.
+
+## On a server (Node)
+
+For a Node 20+ process that is not a PHP app: a websocket relay, a worker, a Next.js server. No dependency: it uses
+the global `fetch` and Node's own `zlib`, `fs`, `os`, `path` and `crypto`.
+
+```js
+import { init } from '@mybeast/errors/node';
+
+const errors = init({
+    url: process.env.MYBEAST_ERRORS_URL,          // https://services.my-beast.com/errors
+    secret: process.env.MYBEAST_ERRORS_SECRET,    // sk_….… - a server secret, never the browser's public key
+    environment: 'production',                    // made one as the PHP SDK does: "EU.prod" is "eu-prod"
+    release: process.env.RELEASE ?? null,
+    spoolPath: undefined,                         // default: a folder under os.tmpdir(), named after a hash of the url and the key's public part
+    tags: { region: 'eu' },
+});
+errors.install();                                 // uncaught exceptions and unhandled rejections
+
+errors.captureException(error, {
+    level: 'error', tags: { room: 'lobby' }, fingerprint: ['relay', 'down'],
+    transaction: 'POST /orders/[id]', request: { method: 'POST', url: req.url, route: '/orders/[id]' },
+    subject: 'user:42', account: 'acme', internal: false, contexts: { socket: { open: 3 } },
+});
+errors.captureMessage('Queue is behind', { level: 'warning' });
+errors.addBreadcrumb('connected', { peer: 'eu-1' });   // a step before the next events; at most 30
+await errors.flush();                                  // send what waits now (how many this call sent)
+errors.close();                                        // stop the timers and the process handlers
+```
+
+`init` never throws. With the url or the secret missing or malformed it returns a reporter whose every method does
+nothing, and says so once on `console.warn` (`quiet: true` says nothing). Messages never repeat the secret.
+
+**The spool comes first.** Every captured event is written at once, synchronously, to a file in the spool folder (one JSON
+file each, written to a temporary name and renamed), and only then sent. So an event captured as the process dies is still
+there for the next start, which sends it. The folder holds at most 5 000 events, then new ones are dropped with one
+warning. `flush()` reads the oldest files, 50 to a call, posts them gzipped, deletes a batch's files only when the
+service answered 2xx and stops at the first failure; a lock file keeps two processes that share the folder from
+sending the same files. An event the service refuses is said once and never sent again.
+
+**A container's own disk goes with the container.** The default spool is under the temp folder: if the container
+is replaced, whatever had not been sent is gone. Where that matters, give `spoolPath` a folder on a mounted volume.
+
+**When it sends:** about a second after a capture (a burst goes as one batch), every minute for what is left, and at
+`init` for what an earlier process left. Every call has a 3 second timeout, every timer is `unref()`ed: the SDK never
+keeps a process alive and never throws into it. While the service is away the files wait. A batch it answers it will
+never take (too large, or not what it reads) is sent again in halves, and an event refused even alone is dropped with
+one warning - kept, it would hold up every event after it.
+
+**`install()`** listens to the process, and changes nothing about how it ends:
+- an uncaught exception is captured through `uncaughtExceptionMonitor` (level `fatal`). The monitor does not change
+  what Node does next, and the event is in the spool before the process exits.
+- an unhandled rejection is captured with level `error`. Adding an `unhandledRejection` listener changes Node's
+  default - which is to end the process - so when ours is the only listener (and `--unhandled-rejections` is not set to
+  something else), the reason is thrown again on the next turn: the process ends, or your own `uncaughtException`
+  handler runs, exactly as it would have without the SDK. If you have a listener of your own, nothing is thrown again:
+  you decided.
+
+**A check-in** goes at `init` and every hour while the process lives (`sdk: node`, the version, `node 22.3`, and
+` · next 15.5` where the app has Next.js), so an environment with no errors can be told from one that cannot send.
+The hourly one is a beat: once Errors has had one, it expects the next, and tells your team when a server goes quiet.
+The one at `init` promises nothing, so a process that lives a minute (a build, a script) raises no alarm when it ends.
+
+**What leaves the server:**
+- **Ids only** for people: `subject` and `account` are sent only when they fit `^[A-Za-z0-9._:-]{1,64}$` - an id, never a
+  name or an e-mail. One that does not is left off, with one warning.
+- **Paths without values:** `request.url` leaves as the path and the query's keys (`/search?q=&page=`); a reset or
+  verification token in a path becomes `[token]`. Use `route` for the pattern (`/orders/[id]`). Headers, cookies and
+  bodies are never read.
+- **Scrubbed text:** messages, source lines, breadcrumbs and the strings in `contexts` have e-mail addresses
+  (`[email]`), JWTs, `sk_` keys, bearer tokens and long secrets (`[token]`), IBANs (`[iban]`), phone numbers
+  (`[phone]`), Finnish identity codes (`[hetu]`) and card numbers (`[card]`: 15 to 19 digits that pass Luhn's check)
+  replaced - the same words as the PHP SDK's. The service scrubs again on arrival.
+- **Source lines**, 5 before and after each in-app frame, read from disk (at most 25 frames, files over 1 MB skipped,
+  each line cut to 200 characters). A frame is in-app when it is under `appRoot` (default `process.cwd()`) and not
+  under `node_modules`. No argument of any call is ever in a stack.
+
+Breadcrumbs and tags belong to the reporter, not to a request: a process serving many requests at once shares them. Pass
+what belongs to one request - `tags`, `request`, `subject` - to the call that captures it.
+
+## Next.js
+
+For a Next.js 15 app, in `instrumentation.ts`:
+
+```ts
+import { init, requestErrorHandler } from '@mybeast/errors/next';
+
+const errors = init({
+    url: process.env.MYBEAST_ERRORS_URL,
+    secret: process.env.MYBEAST_ERRORS_SECRET,
+    environment: 'production',
+    release: process.env.RELEASE,
+});
+
+export async function register() {
+    errors.install();
+}
+
+export const onRequestError = requestErrorHandler(errors);
+```
+
+`onRequestError` captures each error Next.js catches in a render, a route handler, a server action or a middleware, with
+the transaction `<METHOD> <route pattern>` (`GET /orders/[id]`, never the path with its ids), the method and the path,
+and the tags `router` (`app` or `pages`), `route_type` (`render`, `route`, `action`, `middleware`), `render_source` when
+Next gives it, and `digest`. Next shows the same digest to the browser, so the browser's report and this one can be
+matched. The handler never reads cookies or any other header.
+
+In Next's **edge runtime** (`NEXT_RUNTIME=edge`) there is no file system: `init` sends each event at once with `fetch`
+(gzipped where the runtime has `CompressionStream`), keeps no spool, reads no source lines, sends no check-in and awaits
+nothing. An edge request that ends the moment it has answered may not get its report out; `await errors.flush()` waits for
+the posts where you can hold the request open. The package's `exports` hand the edge build a file that imports no
+`node:` module (the conditions `edge-light` and `worker`), so the Node reporter never enters it.
+
+If your build still complains of a `node:` module in the edge bundle, load the server's reporter the way Next's own
+guide loads Node-only code, and report requests' errors from it:
+
+```ts
+let errors: { captureException(error: unknown, options?: object): unknown } | undefined;
+
+export async function register() {
+    if (process.env.NEXT_RUNTIME === 'nodejs') {
+        const { init } = await import('@mybeast/errors/node');
+        const reporter = init({ url: process.env.MYBEAST_ERRORS_URL, secret: process.env.MYBEAST_ERRORS_SECRET, environment: 'production' });
+        reporter.install();
+        errors = reporter;
+    }
+}
+
+export async function onRequestError(error: unknown, request: { path: string; method: string }, context: { routePath?: string }) {
+    errors?.captureException(error, { handledBy: 'request', request: { method: request.method, url: request.path, route: context.routePath } });
+}
+```
 
 ## Working on this SDK
 
 For whoever changes the SDK, in its repository: the npm package holds only `src/`, `schemas/` and `types/`, and the
-demo uses My Beast's own local checkout.
+demo uses My Beast's own local checkout. The browser is `src/*.js`, the server `src/node/`, Next.js `src/next/`.
 
 ### Try it against a local Errors
 
@@ -81,7 +256,7 @@ In My Beast's own checkout, where Errors runs at http://localhost:8024/errors:
 ### Tests
 
 ```bash
-npm install && npm test && npm run test:types   # node --test, then tsc on test-d/; schemas/ must equal services/schemas/errors (when services/ is there)
+npm install && npm test && npm run test:types   # node --test (the server tests run small child processes), then tsc on test-d/; schemas/ must equal services/schemas/errors (when services/ is there)
 ```
 
 ### Releasing

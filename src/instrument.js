@@ -1,0 +1,171 @@
+// The steps before an error that the page does by itself: its calls (fetch and XMLHttpRequest) and what it writes to
+// console.error and console.warn. Each wrapper only watches: the original runs first and its result - a value, a
+// promise, a throw - goes back untouched, and a failure of our own bookkeeping is swallowed. Each returns a function
+// that puts the original back (the reporter's uninstall(), for tests); a function already wrapped is never wrapped
+// again (install() twice, or two reporters on one page: the first one records).
+//
+// Privacy, fail closed: a call is its method, its path with no query (another origin: its host and the path), its status
+// and how long it took - never a body, a header or a query value. A console line is cut to 300 characters; only
+// strings are written out, everything else by its type.
+
+const WRAPPED = Symbol.for('mybeast.errors.wrapped');
+const XHR = Symbol('mybeast.errors.xhr');
+
+const CONSOLE_MAX = 300;
+
+/** How a call is named: its path on the page's own origin, `host/path` on another; never a query. */
+export function callTarget(url, base = 'http://localhost') {
+    try {
+        const target = new URL(url, base);
+        return target.origin === new URL(base).origin ? target.pathname : `${target.host}${target.pathname}`;
+    } catch {
+        return '';
+    }
+}
+
+function mark(wrapper, original) {
+    wrapper[WRAPPED] = true;
+    // Look like the original to whoever prints or inspects it.
+    try {
+        Object.defineProperty(wrapper, 'name', { value: original.name, configurable: true });
+    } catch {
+        /* a name that cannot be set is only a name */
+    }
+    return wrapper;
+}
+
+/**
+ * @param {{fetch?: Function, XMLHttpRequest?: Function}} win
+ * @param {{record: (message: string, data: object) => void, own: (url: string) => boolean, base: () => string, now: () => number}} hooks
+ * @returns {() => void} restores the originals
+ */
+export function instrumentHttp(win, { record, own, base, now }) {
+    const restores = [];
+
+    function done(url, method, started, status) {
+        try {
+            if (own(url)) return;
+            record(callTarget(url, base()), { method, status, ms: Math.max(0, Math.round(now() - started)) });
+        } catch {
+            /* bookkeeping never reaches the page */
+        }
+    }
+
+    const original = win.fetch;
+    if (typeof original === 'function' && !original[WRAPPED]) {
+        const wrapped = mark(function (input, init) {
+            const started = now();
+            let url = '';
+            let method = 'GET';
+            try {
+                // A Request carries its own url and method; the second argument overrides the method.
+                url = typeof input === 'string' ? input : (input?.url ?? String(input));
+                const requested = input && typeof input === 'object' ? input.method : undefined;
+                method = String(init?.method ?? requested ?? 'GET').toUpperCase();
+            } catch {
+                /* an odd argument: the real fetch will say what is wrong with it */
+            }
+
+            let result;
+            try {
+                result = original.apply(this, arguments);
+            } catch (error) {
+                done(url, method, started, 0);
+                throw error;
+            }
+
+            // A second branch off the same promise: the caller still gets the original one, rejection and all.
+            if (result && typeof result.then === 'function') {
+                result.then(
+                    (response) => done(url, method, started, Number(response?.status) || 0),
+                    () => done(url, method, started, 0),
+                );
+            }
+
+            return result;
+        }, original);
+
+        win.fetch = wrapped;
+        restores.push(() => {
+            if (win.fetch === wrapped) win.fetch = original;
+        });
+    }
+
+    const proto = win.XMLHttpRequest?.prototype;
+    if (proto && typeof proto.open === 'function' && typeof proto.send === 'function' && !proto.open[WRAPPED]) {
+        const open = proto.open;
+        const send = proto.send;
+
+        const wrappedOpen = mark(function (method, url) {
+            try {
+                this[XHR] = { method: String(method).toUpperCase(), url: String(url) };
+            } catch {
+                /* see above */
+            }
+            return open.apply(this, arguments);
+        }, open);
+
+        const wrappedSend = mark(function () {
+            const meta = this[XHR];
+            if (meta) {
+                try {
+                    const started = now();
+                    // loadend comes after load, error, abort and timeout alike; status is 0 when nothing answered.
+                    this.addEventListener('loadend', () => done(meta.url, meta.method, started, Number(this.status) || 0), { once: true });
+                } catch {
+                    /* see above */
+                }
+            }
+            return send.apply(this, arguments);
+        }, send);
+
+        proto.open = wrappedOpen;
+        proto.send = wrappedSend;
+        restores.push(() => {
+            if (proto.open === wrappedOpen) proto.open = open;
+            if (proto.send === wrappedSend) proto.send = send;
+        });
+    }
+
+    return () => restores.forEach((restore) => restore());
+}
+
+/** One console argument as breadcrumb text: a string as it is, an Error by its message, anything else by its type. */
+function consoleWord(value) {
+    if (typeof value === 'string') return value;
+    if (value instanceof Error) return `[${value.name || 'Error'}: ${value.message}]`;
+    if (value === null) return '[null]';
+    if (Array.isArray(value)) return '[array]';
+    return `[${typeof value}]`;
+}
+
+/**
+ * @param {{console?: Console}} win
+ * @param {(level: string, text: string) => void} record
+ * @returns {() => void} restores the originals
+ */
+export function instrumentConsole(win, record) {
+    const target = win.console;
+    const restores = [];
+
+    for (const level of ['error', 'warn']) {
+        const original = target?.[level];
+        if (typeof original !== 'function' || original[WRAPPED]) continue;
+
+        const wrapped = mark(function () {
+            try {
+                record(level, Array.from(arguments, consoleWord).join(' ').slice(0, CONSOLE_MAX));
+            } catch {
+                /* see above */
+            }
+            return original.apply(this, arguments);
+        }, original);
+
+        target[level] = wrapped;
+        restores.push(() => {
+            if (target[level] === wrapped) target[level] = original;
+        });
+    }
+
+    return () => restores.forEach((restore) => restore());
+}

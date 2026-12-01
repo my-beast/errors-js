@@ -13,6 +13,11 @@ const errors = createErrorReporter(client, {
     privateSelector: '[data-mybeast-private]',
     currentRecording: () => null,
     onReported: ({ reference }) => reference?.toLowerCase(),
+    http: false,
+    console: false,
+    tags: { region: 'eu', beta: true, seats: 4 },
+    maxReports: 10,
+    now: () => Date.now(),
 });
 errors.install();
 createRoot(document.body, errors.reactRootOptions({ onUncaught: () => undefined }));
@@ -20,3 +25,19 @@ errors.navigated(location.href);
 client?.setToken('a.b.c');
 const reference: string | null = errors.captureException(new Error('x'), { kind: 'manual' });
 void reference;
+
+// What the page says and knows besides its errors.
+const withCause: string | null = errors.captureException(new Error('x'), { level: 'fatal', tags: { job: 'import' }, fingerprint: ['import', 'failed'] });
+const said: string | null = errors.captureMessage('Import finished with gaps', { level: 'warning', tags: { job: 'import' } });
+errors.setTag('plan', 'pro');
+errors.setTag('plan', null);
+errors.setTags({ region: 'eu', seats: 4, gone: undefined });
+errors.addBreadcrumb('Opened the wizard', { step: 2, fast: true, note: null });
+errors.addBreadcrumb('ui.click', 'legacy form');
+errors.uninstall();
+void withCause;
+void said;
+// @ts-expect-error a level the contract does not know
+errors.captureMessage('x', { level: 'loud' });
+// @ts-expect-error a tag value is a string, a number or a boolean
+errors.setTag('x', { nested: 1 });

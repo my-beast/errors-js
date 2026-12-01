@@ -25,6 +25,16 @@
             "types": "./types/index.d.ts",
             "default": "./src/index.js"
         },
+        "./node": {
+            "types": "./types/node.d.ts",
+            "default": "./src/node/index.js"
+        },
+        "./next": {
+            "types": "./types/next.d.ts",
+            "edge-light": "./src/next/edge.js",
+            "worker": "./src/next/edge.js",
+            "default": "./src/next/index.js"
+        },
         "./package.json": "./package.json"
     },
     "types": "./types/index.d.ts",

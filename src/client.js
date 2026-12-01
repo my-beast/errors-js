@@ -19,7 +19,7 @@ const ENVIRONMENT = /^[a-z0-9_-]{1,32}$/;
 /**
  * @param {{url: string, key: string, env?: string, release?: string|null, token?: string|null, token_url?: string|null}} config
  * @param {{getToken?: () => Promise<string|null>, fetch?: typeof fetch, setTimeout?: typeof setTimeout, clearTimeout?: typeof clearTimeout, document?: Document, now?: () => number}} options
- * @returns {null | {url: string, key: string, env: string, release: string|null, token: string|null, subject: string|null, ingestUrl: (path: string) => string, setToken: (token: string) => void, renew: () => Promise<void>, stop: () => void}}
+ * @returns {null | {url: string, key: string, env: string, release: string|null, token: string|null, subject: string|null, ingestUrl: (path: string) => string, isOwn: (url: string, base?: string) => boolean, setToken: (token: string) => void, renew: () => Promise<void>, stop: () => void}}
  */
 export function init(config, options = {}) {
     const valid = normalize(config);
@@ -41,6 +41,22 @@ export function init(config, options = {}) {
             client.token = token;
             client.subject = claims.sub ?? null;
             schedule();
+        },
+        /**
+         * Is this address the SDK's own - the service, or the host's token address? The reporter leaves such calls out
+         * of the steps before an error: they are not the page's doing, and a failing one must not feed itself.
+         */
+        isOwn(url, base) {
+            try {
+                const target = new URL(url, base);
+                if (target.href === client.url || target.href.startsWith(`${client.url}/`) || target.href.startsWith(`${client.url}?`)) return true;
+                if (!client.tokenUrl) return false;
+                const token = new URL(client.tokenUrl, base);
+
+                return target.origin === token.origin && target.pathname === token.pathname;
+            } catch {
+                return false;
+            }
         },
         /** Asks for a fresh token now (once at a time); never throws. */
         renew() {
