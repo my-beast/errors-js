@@ -1,11 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import Ajv from 'ajv';
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { init } from '../src/client.js';
 import { causesOf, createErrorReporter } from '../src/errors.js';
 import { callTarget } from '../src/instrument.js';
-import { clientTokenFixture, readJson, schemaDir } from './fixtures.js';
+import { clientTokenFixture, readJson, root, schemaDir } from './fixtures.js';
 
 const { token, public_key: key } = clientTokenFixture();
 const schema = new Ajv({ allErrors: true, strict: false }).compile(readJson(join(schemaDir, 'browser-error.schema.json')));
@@ -87,8 +89,26 @@ test('a fetch that never answered is status 0, and still rejects for the caller'
     assert.deepEqual(crumbs(sent)[0].data, { method: 'GET', status: 0, ms: 0 });
 });
 
-test('wrapping fetch changes nothing for the page: same promise, same throw, Request objects, this', async () => {
-    const promise = Promise.resolve({ status: 200 });
+test('a failed fetch nobody awaited is still an unhandled rejection: looking at it does not handle it', () => {
+    // In a process of its own: an unhandled rejection in this one is the test runner's to fail on.
+    const script = `
+        import { instrumentHttp } from ${JSON.stringify(pathToFileURL(join(root, 'src', 'instrument.js')).href)};
+        const failure = new TypeError('Failed to fetch');
+        const win = { fetch: () => Promise.reject(failure) };
+        const steps = [];
+        instrumentHttp(win, { record: (message, data) => steps.push([message, data.status]), own: () => false, base: () => 'https://app.example.com/', now: () => 0 });
+        process.on('unhandledRejection', (reason) => { console.log(JSON.stringify({ unhandled: reason === failure, steps })); process.exit(0); });
+        win.fetch('/api/track'); // fire and forget, as a page's beacon is
+        setTimeout(() => { console.log(JSON.stringify({ unhandled: false, steps })); }, 200);
+    `;
+    const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', timeout: 15_000 });
+
+    assert.deepEqual(JSON.parse(result.stdout.trim().split('\n')[0]), { unhandled: true, steps: [['/api/track', 0]] });
+});
+
+test('wrapping fetch changes nothing for the page: same response, same throw, Request objects, this', async () => {
+    const response = { status: 200 };
+    const promise = Promise.resolve(response);
     const seen = [];
     const win = fakeWindow({
         fetch(...args) {
@@ -100,14 +120,13 @@ test('wrapping fetch changes nothing for the page: same promise, same throw, Req
     const { sent, reporter } = setup({ win });
     const request = { url: 'https://app.example.com/api/save?x=1', method: 'PUT' };
 
-    assert.equal(win.fetch(request, { cache: 'no-store' }), promise);
+    assert.equal(await win.fetch(request, { cache: 'no-store' }), response);
     assert.deepEqual(seen[0][1], [request, { cache: 'no-store' }]);
     assert.equal(seen[0][0], win);
     assert.throws(() => win.fetch('boom'), TypeError);
-    await promise;
     reporter.captureException(new Error('x'));
 
-    assert.deepEqual(crumbs(sent).map((c) => [c.message, c.data.method, c.data.status]), [['/boom', 'GET', 0], ['/api/save', 'PUT', 200]]);
+    assert.deepEqual(crumbs(sent).map((c) => [c.message, c.data.method, c.data.status]), [['/api/save', 'PUT', 200], ['/boom', 'GET', 0]]);
 });
 
 test('install() twice wraps once; uninstall() puts the originals back', async () => {

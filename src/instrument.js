@@ -1,6 +1,7 @@
 // The steps before an error that the page does by itself: its calls (fetch and XMLHttpRequest) and what it writes to
-// console.error and console.warn. Each wrapper only watches: the original runs first and its result - a value, a
-// promise, a throw - goes back untouched, and a failure of our own bookkeeping is swallowed. Each returns a function
+// console.error and console.warn. Each wrapper only watches: the original runs first and what it gives - a value, a
+// throw, a promise's response or its reason - goes back as it was, and a failure of our own bookkeeping is swallowed
+// (`done` never throws). Each returns a function
 // that puts the original back (the reporter's uninstall(), for tests); a function already wrapped is never wrapped
 // again (install() twice, or two reporters on one page: the first one records).
 //
@@ -74,11 +75,20 @@ export function instrumentHttp(win, { record, own, base, now }) {
                 throw error;
             }
 
-            // A second branch off the same promise: the caller still gets the original one, rejection and all.
+            // The caller gets a promise that settles as the original does - the same response, the same reason
+            // thrown on. Not the original with a branch of ours beside it: any `then` on a promise marks it handled,
+            // so a failed fetch nobody awaited would stop being an unhandled rejection - the page's own error, and
+            // one this SDK reports, gone because we looked.
             if (result && typeof result.then === 'function') {
-                result.then(
-                    (response) => done(url, method, started, Number(response?.status) || 0),
-                    () => done(url, method, started, 0),
+                return result.then(
+                    (response) => {
+                        done(url, method, started, Number(response?.status) || 0);
+                        return response;
+                    },
+                    (reason) => {
+                        done(url, method, started, 0);
+                        throw reason;
+                    },
                 );
             }
 
