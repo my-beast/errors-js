@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 - 2026-12-02
 
 The browser records more, and the SDK now runs on a server too.
 
