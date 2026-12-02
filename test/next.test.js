@@ -121,7 +121,11 @@ test('the edge: each event is posted at once - gzip when the runtime can, the be
     assert.equal(await errors.flush(), 2);
 
     assert.equal(fetch.calls.length, 2);
-    const [first, second] = fetch.errors();
+    // Each is gzipped and posted on its own, so the shorter one may go first: find each by what it holds.
+    const isMessage = (post) => post.json.events[0].exception_class === 'Message';
+    const first = fetch.errors().find((post) => !isMessage(post));
+    const second = fetch.errors().find(isMessage);
+    assert.ok(first && second, 'one post for the exception, one for the message');
     assert.equal(first.url, `${URL_OK}/v1/errors`);
     assert.equal(first.init.headers.Authorization, `Bearer ${SECRET}`);
     assert.equal(first.init.headers['Content-Encoding'], 'gzip');
