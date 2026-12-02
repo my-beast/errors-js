@@ -1,13 +1,15 @@
 {
     "name": "@mybeast/errors",
     "version": "0.1.1",
-    "description": "Browser SDK for My Beast Errors (services.my-beast.com/errors): your pages' errors, sent with a keepalive request.",
+    "description": "JavaScript SDK for My Beast Errors (services.my-beast.com/errors): your pages' errors with the steps before them, and a Node or Next.js server's.",
     "license": "MIT",
     "keywords": [
         "mybeast",
         "errors",
         "error-tracking",
         "browser",
+        "node",
+        "nextjs",
         "monitoring"
     ],
     "homepage": "https://github.com/my-beast/errors-js#readme",
