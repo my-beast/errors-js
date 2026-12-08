@@ -1,6 +1,6 @@
 {
     "name": "@mybeast/errors",
-    "version": "0.2.0",
+    "version": "0.2.1",
     "description": "JavaScript SDK for My Beast Errors (services.my-beast.com/errors): your pages' errors with the steps before them, and a Node or Next.js server's.",
     "license": "MIT",
     "keywords": [

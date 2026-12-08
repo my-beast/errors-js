@@ -1,10 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 - 2026-12-08
 
 - A page that `@mybeast/sessions` also records keeps its steps before an error. The recorder's uploads, a chunk every
   5 seconds, are left out like this SDK's own calls: as `http` steps they pushed the page's clicks and calls out of
-  the 30 within minutes. Nothing to set. It takes a `@mybeast/sessions` newer than 0.1.2, which says where it uploads
+  the 30 within minutes. Nothing to set. It takes `@mybeast/sessions` 0.1.3 or newer, which says where it uploads
   to.
 - `ignoreCalls`: addresses of your own whose calls are no steps either - the route your recorder's token comes from, a
   poll. Each stands for itself and every path under it, compared by origin and path.

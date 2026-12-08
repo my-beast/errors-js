@@ -97,7 +97,7 @@ for tests.
 **A page that is also recorded keeps its steps.** `@mybeast/sessions` uploads a chunk every 5 seconds. As steps, those
 would push the page's own clicks and calls out of the 30 within minutes, so they are no steps: the recorder says where
 it uploads to, this SDK reads that as each call ends, and you set nothing - whichever of the two loads first. It takes
-a `@mybeast/sessions` newer than 0.1.2.
+`@mybeast/sessions` 0.1.3 or newer.
 
 **Calls of your own that are no steps** go in `ignoreCalls`: the route your recorder's token comes from, a poll, a
 beacon. An address is a path on the page's own origin (`/sessions/token`) or a full one
