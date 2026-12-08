@@ -46,6 +46,7 @@ const errors = createErrorReporter(client, {
     currentRecording: () => null,                     // @mybeast/sessions' current recording, when you use both
     onReported: ({ reference }) => {},                // e.g. show the reference on a crash screen
     http: true,                                       // steps: the page's own fetch / XMLHttpRequest calls (false turns it off)
+    ignoreCalls: ['/sessions/token'],                 // calls of your own that are no steps, by address (a token route, a poll)
     console: true,                                    // steps: console.error and console.warn (false turns it off)
     tags: { region: 'eu' },                           // facts to tell events apart by, on every report
     maxReports: 10,                                   // at most this many reports in any 5 minutes
@@ -65,9 +66,10 @@ causes:
 - **`ui.click`, `navigation`** - a pressed control's label (starred, see below) and the page's changes: the path only.
 - **`http`** - every `fetch` and `XMLHttpRequest` the page makes, noted when it ends: the path with no query (another
   origin: its host and path), and `{method, status, ms}` - status `0` when nothing answered. Never a body, a header or
-  a query value. The SDK's own calls and the token address are left out, and so are the calls another My Beast SDK on
-  the page makes by itself (`@mybeast/sessions`' uploads, see below). The wrapping changes nothing for the page:
-  same promise, same errors, and a second `install()` does not wrap twice. `http: false` turns it off.
+  a query value. Left out: the SDK's own calls and the token address, the calls another My Beast SDK on the page makes
+  by itself (`@mybeast/sessions`' uploads) and the addresses you name in `ignoreCalls` - see below. The wrapping
+  changes nothing for the page: same promise, same errors, and a second `install()` does not wrap twice.
+  `http: false` turns it off.
 - **`console`** - what the page writes with `console.error` and `console.warn`: strings joined, anything else by its type
   (`[object]`, `[Error: message]`), cut to 300 characters. The console still prints it. `console: false` turns it off.
 - **`note`** - your own: `errors.addBreadcrumb('Opened the import wizard', { step: 2 })`. `data` keeps at most 6
@@ -96,6 +98,12 @@ for tests.
 would push the page's own clicks and calls out of the 30 within minutes, so they are no steps: the recorder says where
 it uploads to, this SDK reads that as each call ends, and you set nothing - whichever of the two loads first. It takes
 a `@mybeast/sessions` newer than 0.1.2.
+
+**Calls of your own that are no steps** go in `ignoreCalls`: the route your recorder's token comes from, a poll, a
+beacon. An address is a path on the page's own origin (`/sessions/token`) or a full one
+(`https://stats.example.com/api/event`), and it stands for itself and every path under it: `/sessions/token` is also
+`/sessions/token/refresh`, never `/sessions/tokens`. It is compared by origin and path - no pattern, no substring, and
+a query does not count. At most 50 are kept, and anything that is no such address is dropped without a word.
 
 **A page left open stays someone's.** A token lives 30 minutes (`token_ttl`). Two minutes before it runs out, and when
 the tab comes back into view, the client asks for a fresh one: from `token_url` in the config (mybeast/errors-laravel

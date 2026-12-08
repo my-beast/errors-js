@@ -6,6 +6,8 @@
   5 seconds, are left out like this SDK's own calls: as `http` steps they pushed the page's clicks and calls out of
   the 30 within minutes. Nothing to set. It takes a `@mybeast/sessions` newer than 0.1.2, which says where it uploads
   to.
+- `ignoreCalls`: addresses of your own whose calls are no steps either - the route your recorder's token comes from, a
+  poll. Each stands for itself and every path under it, compared by origin and path.
 
 ## 0.2.0 - 2026-12-02
 

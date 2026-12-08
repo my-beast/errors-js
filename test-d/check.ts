@@ -14,6 +14,7 @@ const errors = createErrorReporter(client, {
     currentRecording: () => null,
     onReported: ({ reference }) => reference?.toLowerCase(),
     http: false,
+    ignoreCalls: ['/sessions/token', 'https://stats.example.com/api/event'],
     console: false,
     tags: { region: 'eu', beta: true, seats: 4 },
     maxReports: 10,
@@ -41,3 +42,5 @@ void said;
 errors.captureMessage('x', { level: 'loud' });
 // @ts-expect-error a tag value is a string, a number or a boolean
 errors.setTag('x', { nested: 1 });
+// @ts-expect-error a call is left out by its address, never by a pattern
+createErrorReporter(client, { ignoreCalls: [/token/] });

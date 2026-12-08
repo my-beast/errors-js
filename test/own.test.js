@@ -2,7 +2,7 @@
 // it - which calls become steps - is in browser.test.js.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isAmong, saidOwn } from '../src/own.js';
+import { cleanAddresses, isAmong, saidOwn } from '../src/own.js';
 
 // The contract's key, written out: @mybeast/sessions knows it by the same words, not by an import.
 const OWN_ADDRESSES = Symbol.for('mybeast.ownAddresses');
@@ -76,6 +76,34 @@ test('isAmong: a bare origin is everything there; a trailing slash, a query or a
         assert.equal(isAmong('https://rec.example.com/v1/parts/1', PAGE, [address]), true, address);
         assert.equal(isAmong('https://rec.example.com/v1/parts-list', PAGE, [address]), false, address);
     }
+});
+
+test("cleanAddresses: the host's ignoreCalls as kept - full addresses and paths on the page's own origin, at most 50", () => {
+    assert.deepEqual(cleanAddresses(['/insights/token', 'https://stats.example.com/api/event', 'http://localhost:8000/poll', '/']), [
+        '/insights/token',
+        'https://stats.example.com/api/event',
+        'http://localhost:8000/poll',
+        '/',
+    ]);
+    assert.deepEqual(cleanAddresses('/insights/token'), ['/insights/token'], 'one address, said without a list');
+    assert.deepEqual(cleanAddresses(['', ' ', 'insights/token', './token', '?fresh=1', '#top', '//cdn.example.com/x', '/\\cdn.example.com/x', 'stats.example.com/api', 'ftp://x.example.com/y', 'javascript:void(0)', /token/, null, undefined, 7, {}, ['/x']]), []);
+    for (const none of [undefined, null, false, 7, {}, () => ['/x'], new Set(['/x'])]) assert.deepEqual(cleanAddresses(none), []);
+    assert.equal(cleanAddresses(Array.from({ length: 60 }, (_, i) => `/poll/${i}`)).length, 50);
+});
+
+test("isAmong with the host's addresses: a path is on the page's own origin, wherever the page is", () => {
+    const among = (url, page = PAGE) => isAmong(url, page, cleanAddresses(['/insights/token', '/poll?every=5', 'https://stats.example.com/api/event/']));
+
+    for (const ignored of ['/insights/token', '/insights/token?fresh=1', 'https://app.example.com/insights/token/refresh', '/poll', '/poll/jobs/7', 'https://stats.example.com/api/event', 'token']) {
+        assert.equal(among(ignored, 'https://app.example.com/insights/?tab=1'), true, ignored);
+    }
+    for (const pages of ['/insights/tokens', '/insights', '/x/insights/token', 'https://stats.example.com/insights/token', 'https://stats.example.com/api/events', 'https://app.example.com.evil.example/insights/token', '/polls']) {
+        assert.equal(among(pages), false, pages);
+    }
+    assert.equal(isAmong('https://app.example.com/anything', PAGE, cleanAddresses(['/'])), true, "'/' is every call to the page's own origin");
+    assert.equal(isAmong('https://cdn.example.com/anything', PAGE, cleanAddresses(['/'])), false);
+    assert.equal(isAmong('/insights/token', undefined, cleanAddresses(['/insights/token'])), false, 'no page to read a path against: the call is kept');
+    assert.equal(isAmong('https://app.example.com/insights/token', undefined, cleanAddresses(['/insights/token'])), false, 'nor to read the address against');
 });
 
 test('isAmong: no addresses, an address nobody can read, a page with no address - the call is the page\'s, and nothing throws', () => {

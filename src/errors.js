@@ -4,7 +4,8 @@
 //
 // What it sends besides the error: the steps before it (clicks, page changes, the page's own calls, what it wrote to
 // console.error and console.warn, its own notes), the error's `cause` chain, the host's tags and level and fingerprint.
-// A call of this SDK's own, or of another My Beast SDK on the page (own.js), is not the page's and is no step.
+// A call of this SDK's own, or of another My Beast SDK on the page, is not the page's and is no step; nor is one to
+// an address the host names in `ignoreCalls` (own.js).
 //
 // A page left open for a day keeps reporting: the same error is sent at most once in 5 minutes, and at most
 // `maxReports` (10) reports go in any 5 minutes - both are about time, not about the page load.
@@ -15,7 +16,7 @@
 // recorded by method, path, status and time - never a body, a header or a query value.
 
 import { instrumentConsole, instrumentHttp, ownFramesOut } from './instrument.js';
-import { isAmong, saidOwn } from './own.js';
+import { cleanAddresses, isAmong, saidOwn } from './own.js';
 import { cleanFingerprint, cleanTags, levelOr, mergeTags, tagValue } from './tags.js';
 import { simplePost } from './transport.js';
 
@@ -116,7 +117,7 @@ function cleanData(data) {
  * @param {{
  *   window?: Window, fetch?: typeof fetch,
  *   release?: string|null, maxReports?: number, ignore?: RegExp[], privateSelector?: string,
- *   http?: boolean, console?: boolean, tags?: object, now?: () => number,
+ *   http?: boolean, ignoreCalls?: string[], console?: boolean, tags?: object, now?: () => number,
  *   currentPage?: () => (string|null), currentRecording?: () => ({id: string, startedAt: number}|null),
  *   maskLabel?: (label: string, element: Element) => string, onReported?: (detail: object) => void,
  * }} options
@@ -128,6 +129,7 @@ export function createErrorReporter(client, options = {}) {
     const maxReports = options.maxReports ?? 10;
     const ignore = [...IGNORED, ...(options.ignore ?? [])];
     const privateSelector = options.privateSelector ?? '[data-mybeast-private]';
+    const ignoredCalls = cleanAddresses(options.ignoreCalls);
     const breadcrumbs = [];
     let tags = cleanTags(options.tags);
     const lastSent = new Map(); // the same error -> when it was last sent
@@ -304,12 +306,13 @@ export function createErrorReporter(client, options = {}) {
             undo.push(
                 instrumentHttp(win, {
                     record: (message, data) => crumb('http', message, data),
-                    // Not the page's doing: this SDK's own calls, and another My Beast SDK's on the page (own.js) -
-                    // read as each call ends, so it does not matter which of the two was loaded first.
+                    // Not the page's doing: this SDK's own calls, the ones the host names, and another My Beast SDK's
+                    // on the page (own.js) - read as each call ends, so it does not matter which of the two was
+                    // loaded first.
                     own: (url) => {
                         const base = win.location?.href;
 
-                        return client.isOwn(url, base) || isAmong(url, base, saidOwn(win));
+                        return client.isOwn(url, base) || isAmong(url, base, ignoredCalls) || isAmong(url, base, saidOwn(win));
                     },
                     base: () => win.location?.href ?? 'http://localhost',
                     now,

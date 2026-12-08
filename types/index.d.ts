@@ -66,6 +66,12 @@ export interface ErrorReporterOptions {
      * This SDK's own calls are left out, and so are the ones another My Beast SDK on the page makes by itself (@mybeast/sessions' uploads).
      */
     http?: boolean;
+    /**
+     * Calls of your own that are no step, by address: a path on the page's own origin (`/sessions/token`) or a full address
+     * (`https://stats.example.com/api/event`). Each stands for itself and every path under it, compared by origin and path -
+     * no pattern, no substring, and a query does not count. At most 50 are kept; anything else is dropped silently.
+     */
+    ignoreCalls?: string[];
     /** Steps before an error: what the page writes with console.error and console.warn, cut to 300 characters. Default true. */
     console?: boolean;
     /** Kept for every report; `setTag` changes them later. */

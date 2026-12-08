@@ -12,13 +12,28 @@
 // - An SDK adds its own and never takes another's away. At most 16 are read.
 // - Anything else in the list is skipped: a later version may say more than addresses.
 //
+// And there are the host's own (`ignoreCalls`): the addresses of its telemetry - the route its recorder's token comes
+// from, a poll - which only the host knows. They may also be paths on the page's own origin.
+//
 // An address is compared by its origin and its path, as isOwn compares the service's: never a substring
 // (`/v1/parts-list` is the page's), never the same path on another origin, and a query does not count. Nothing here
-// throws, and the list can only take steps away: nothing of it is ever sent.
+// throws, and either list can only take steps away: nothing of it is ever sent.
 
 const KEY = Symbol.for('mybeast.ownAddresses');
 const MAX_SAID = 16;
+const MAX_IGNORED = 50;
 const ABSOLUTE = /^https?:\/\//i;
+const OWN_PATH = /^\/(?![/\\])/; // a path on the page's own origin, as client.js reads token_url
+
+/**
+ * The host's `ignoreCalls` as kept: full http(s) addresses and paths on the page's own origin, at most 50. Anything
+ * else - a pattern, a bare word, an empty string - names no address and is dropped without a word.
+ */
+export function cleanAddresses(value) {
+    const list = typeof value === 'string' ? [value] : Array.isArray(value) ? value : [];
+
+    return list.filter((address) => typeof address === 'string' && (ABSOLUTE.test(address) || OWN_PATH.test(address))).slice(0, MAX_IGNORED);
+}
 
 /** The addresses the My Beast SDKs on this window say they call by themselves; nothing it cannot read. */
 export function saidOwn(win) {

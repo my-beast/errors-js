@@ -287,6 +287,62 @@ test('a list nobody can read takes no step away, and never throws into the page'
     assert.deepEqual(crumbs(sent).map((c) => c.message), kept.slice(0, 1));
 });
 
+test("ignoreCalls: addresses of the host's own are no steps - each one and what is under it, by origin and path", async () => {
+    const { sent, reporter, win } = setup({
+        ignoreCalls: ['/insights/token', 'https://stats.example.com/api/event/', '/poll?every=5', 'orders', '', '//cdn.example.com/lib', /api/, null, 42],
+    });
+
+    await win.fetch('/insights/token', { credentials: 'same-origin' }); // the recorder's token, from a route of the host's
+    await win.fetch('https://app.example.com/insights/token?fresh=1'); // the same address, written in full
+    await win.fetch('/insights/token/refresh'); // under it
+    await win.fetch('https://stats.example.com/api/event', { method: 'POST' });
+    await win.fetch('/poll/jobs/7?since=3');
+    const request = new win.XMLHttpRequest();
+    request.open('GET', '/poll');
+    request.send();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    await win.fetch('/insights/tokens'); // only starts the same way
+    await win.fetch('/insights'); // above it
+    await win.fetch('https://other.example.com/insights/token'); // the same path, another origin
+    await win.fetch('https://stats.example.com/api/events');
+    await win.fetch('/orders/7'); // 'orders' and '' name no address - read against the page's, they would be this one
+    await win.fetch('/api/orders'); // a pattern is no address either
+    await win.fetch('https://cdn.example.com/lib');
+    reporter.captureException(new Error('x'));
+
+    assert.deepEqual(crumbs(sent).map((c) => c.message), [
+        '/insights/tokens',
+        '/insights',
+        'other.example.com/insights/token',
+        'stats.example.com/api/events',
+        '/orders/7',
+        '/api/orders',
+        'cdn.example.com/lib',
+    ]);
+});
+
+test("ignoreCalls beside the rest: the SDK's own calls and another SDK's stay out, an odd value changes nothing", async () => {
+    const win = fakeWindow();
+    win[OWN_ADDRESSES] = [UPLOADS];
+    const { sent, reporter } = setup({ win, ignoreCalls: ['/insights/token'] });
+
+    await win.fetch('/insights/token');
+    await win.fetch(upload(0));
+    await win.fetch('/mybeast/errors/token');
+    await win.fetch('https://rec.example.com/errors/v1/browser-errors?key=pk');
+    await win.fetch('/api/orders');
+    reporter.captureException(new Error('x'));
+    assert.deepEqual(crumbs(sent).map((c) => c.message), ['/api/orders']);
+
+    for (const odd of [undefined, null, false, 7, {}, () => ['/api/orders'], /orders/]) {
+        const other = setup({ ignoreCalls: odd });
+        await other.win.fetch('/api/orders');
+        other.reporter.captureException(new Error('x'));
+        assert.deepEqual(crumbs(other.sent).map((c) => c.message), ['/api/orders'], String(odd));
+    }
+});
+
 test('an XMLHttpRequest is recorded at its end; send() returns what it did', async () => {
     const win = fakeWindow();
     const { sent, reporter } = setup({ win });
