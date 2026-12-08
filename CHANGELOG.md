@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- A page that `@mybeast/sessions` also records keeps its steps before an error. The recorder's uploads, a chunk every
+  5 seconds, are left out like this SDK's own calls: as `http` steps they pushed the page's clicks and calls out of
+  the 30 within minutes. Nothing to set. It takes a `@mybeast/sessions` newer than 0.1.2, which says where it uploads
+  to.
+
 ## 0.2.0 - 2026-12-02
 
 The browser records more, and the SDK now runs on a server too.

@@ -4,6 +4,7 @@
 //
 // What it sends besides the error: the steps before it (clicks, page changes, the page's own calls, what it wrote to
 // console.error and console.warn, its own notes), the error's `cause` chain, the host's tags and level and fingerprint.
+// A call of this SDK's own, or of another My Beast SDK on the page (own.js), is not the page's and is no step.
 //
 // A page left open for a day keeps reporting: the same error is sent at most once in 5 minutes, and at most
 // `maxReports` (10) reports go in any 5 minutes - both are about time, not about the page load.
@@ -14,6 +15,7 @@
 // recorded by method, path, status and time - never a body, a header or a query value.
 
 import { instrumentConsole, instrumentHttp, ownFramesOut } from './instrument.js';
+import { isAmong, saidOwn } from './own.js';
 import { cleanFingerprint, cleanTags, levelOr, mergeTags, tagValue } from './tags.js';
 import { simplePost } from './transport.js';
 
@@ -302,7 +304,13 @@ export function createErrorReporter(client, options = {}) {
             undo.push(
                 instrumentHttp(win, {
                     record: (message, data) => crumb('http', message, data),
-                    own: (url) => client.isOwn(url, win.location?.href),
+                    // Not the page's doing: this SDK's own calls, and another My Beast SDK's on the page (own.js) -
+                    // read as each call ends, so it does not matter which of the two was loaded first.
+                    own: (url) => {
+                        const base = win.location?.href;
+
+                        return client.isOwn(url, base) || isAmong(url, base, saidOwn(win));
+                    },
                     base: () => win.location?.href ?? 'http://localhost',
                     now,
                 }),

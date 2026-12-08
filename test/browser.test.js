@@ -185,6 +185,108 @@ test("the SDK's own calls and the token address are not steps", async () => {
     assert.deepEqual(crumbs(sent).map((c) => c.message), ['/mybeast/errors/tokens-list']);
 });
 
+// The list another My Beast SDK on the page writes its own addresses to (src/own.js). Its key and its shape are a
+// contract between SDKs that do not import each other: written out here, never taken from src/.
+const OWN_ADDRESSES = Symbol.for('mybeast.ownAddresses');
+const UPLOADS = 'https://services.example.com/sessions/v1/parts'; // where @mybeast/sessions' recorder uploads to
+const RECORDING = '0193a8f2-6c1e-7d3a-9b40-5e2f8c7d1a66';
+const upload = (seq) => `${UPLOADS}/${RECORDING}?key=pk&t=jwt&doc=1&seq=${seq}&sent=1765180800000`;
+
+test("a page that is also recorded keeps its own steps: the recorder's uploads are not steps", async () => {
+    const lost = upload(49);
+    const win = fakeWindow({ fetch: (url) => (url === lost ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve({ status: 204 })) });
+    const { sent, reporter } = setup({ win });
+    win[OWN_ADDRESSES] = [UPLOADS]; // the recorder came after this SDK was installed: the list is read as each call ends
+
+    await win.fetch('/api/orders', { method: 'POST' });
+    reporter.addBreadcrumb('Opened the import wizard');
+    // Four minutes of recording, a chunk every 5 seconds: more calls than the 30 steps hold.
+    for (let seq = 0; seq < 48; seq++) await win.fetch(upload(seq), { method: 'POST', keepalive: true });
+    const request = new win.XMLHttpRequest();
+    request.open('POST', upload(48));
+    request.send();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await assert.rejects(win.fetch(lost, { method: 'POST' })); // one that never answered is no step either
+    reporter.captureException(new Error('x'));
+
+    assert.deepEqual(crumbs(sent).map((c) => [c.category, c.message]), [['http', '/api/orders'], ['note', 'Opened the import wizard']]);
+    assert.deepEqual(crumbs(sent)[0].data, { method: 'POST', status: 204, ms: 0 });
+    fits(sent[0].body);
+});
+
+test("only the address and what is under it: the same origin's other paths, and the same path elsewhere, are the page's", async () => {
+    const win = fakeWindow();
+    win[OWN_ADDRESSES] = [UPLOADS]; // this time the recorder was there first
+    const { sent, reporter } = setup({ win });
+
+    await win.fetch(upload(0));
+    await win.fetch(UPLOADS); // the address itself
+    await win.fetch(`${UPLOADS}/?seq=1`);
+    await win.fetch('https://services.example.com/sessions/v1/parts-list'); // only starts the same way
+    await win.fetch('https://services.example.com/sessions/v1/other'); // the same service, another path
+    await win.fetch('https://services.example.com/sessions/v1'); // above it
+    await win.fetch(`https://services.example.com/sessions/v1/parts/../other/${RECORDING}`); // read as the browser resolves it
+    await win.fetch(`https://services.example.com/status?from=${encodeURIComponent(UPLOADS)}`); // the address in a query is no address
+    await win.fetch(`https://other.example.com/sessions/v1/parts/${RECORDING}`); // the same path, another origin
+    await win.fetch(`https://services.example.com:8443/sessions/v1/parts/${RECORDING}`); // another port is another origin
+    await win.fetch(`/sessions/v1/parts/${RECORDING}`); // and so is the page's own
+    reporter.captureException(new Error('x'));
+
+    assert.deepEqual(crumbs(sent).map((c) => c.message), [
+        'services.example.com/sessions/v1/parts-list',
+        'services.example.com/sessions/v1/other',
+        'services.example.com/sessions/v1',
+        `services.example.com/sessions/v1/other/${RECORDING}`,
+        'services.example.com/status',
+        `other.example.com/sessions/v1/parts/${RECORDING}`,
+        `services.example.com:8443/sessions/v1/parts/${RECORDING}`,
+        `/sessions/v1/parts/${RECORDING}`,
+    ]);
+});
+
+test("a recorder that uploads to the page's own origin: its route is no step, the app's other calls are", async () => {
+    const win = fakeWindow();
+    const { sent, reporter } = setup({ win });
+    win[OWN_ADDRESSES] = ['https://app.example.com/mybeast/sessions/v1/parts']; // the app receives its pages' recordings
+
+    await win.fetch(`/mybeast/sessions/v1/parts/${RECORDING}?doc=1&seq=0`, { method: 'POST' });
+    await win.fetch('/mybeast/sessions/v1/other');
+    await win.fetch('/api/orders');
+    reporter.captureException(new Error('x'));
+
+    assert.deepEqual(crumbs(sent).map((c) => c.message), ['/mybeast/sessions/v1/other', '/api/orders']);
+});
+
+test('a list nobody can read takes no step away, and never throws into the page', async () => {
+    const lists = [
+        UPLOADS, // a string, not a list
+        { 0: UPLOADS, length: 1 }, // nor is this
+        [null, 42, {}, [UPLOADS], '', 'not an address', '/sessions/v1/parts', 'services.example.com/sessions/v1/parts', '//services.example.com/sessions/v1/parts', 'ftp://services.example.com/sessions/v1/parts', 'https://[bad'],
+        [...Array.from({ length: 16 }, (_, i) => `https://sdk-${i}.example.com/own`), UPLOADS], // only the first 16 are read
+        Object.defineProperty([], 'slice', { value: () => { throw new Error('not yours to read'); } }),
+    ];
+    const kept = [`services.example.com/sessions/v1/parts/${RECORDING}`, `/sessions/v1/parts/${RECORDING}`];
+
+    for (const list of lists) {
+        const win = fakeWindow();
+        win[OWN_ADDRESSES] = list;
+        const { sent, reporter } = setup({ win });
+
+        await win.fetch(upload(0));
+        await win.fetch(`/sessions/v1/parts/${RECORDING}`); // an address with no origin of its own is never the page's
+        reporter.captureException(new Error('x'));
+
+        assert.deepEqual(crumbs(sent).map((c) => c.message), kept, JSON.stringify(list));
+    }
+
+    const win = fakeWindow();
+    Object.defineProperty(win, OWN_ADDRESSES, { get: () => { throw new Error('not yours to read'); } });
+    const { sent, reporter } = setup({ win });
+    assert.deepEqual(await win.fetch(upload(0)), { status: 200 });
+    reporter.captureException(new Error('x'));
+    assert.deepEqual(crumbs(sent).map((c) => c.message), kept.slice(0, 1));
+});
+
 test('an XMLHttpRequest is recorded at its end; send() returns what it did', async () => {
     const win = fakeWindow();
     const { sent, reporter } = setup({ win });

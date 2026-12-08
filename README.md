@@ -65,7 +65,8 @@ causes:
 - **`ui.click`, `navigation`** - a pressed control's label (starred, see below) and the page's changes: the path only.
 - **`http`** - every `fetch` and `XMLHttpRequest` the page makes, noted when it ends: the path with no query (another
   origin: its host and path), and `{method, status, ms}` - status `0` when nothing answered. Never a body, a header or
-  a query value. The SDK's own calls and the token address are left out. The wrapping changes nothing for the page:
+  a query value. The SDK's own calls and the token address are left out, and so are the calls another My Beast SDK on
+  the page makes by itself (`@mybeast/sessions`' uploads, see below). The wrapping changes nothing for the page:
   same promise, same errors, and a second `install()` does not wrap twice. `http: false` turns it off.
 - **`console`** - what the page writes with `console.error` and `console.warn`: strings joined, anything else by its type
   (`[object]`, `[Error: message]`), cut to 300 characters. The console still prints it. `console: false` turns it off.
@@ -90,6 +91,11 @@ that does not fit is dropped without a word, never thrown.
 
 `errors.uninstall()` takes back what `install()` put on the window (listeners, `fetch`, `XMLHttpRequest`, `console`),
 for tests.
+
+**A page that is also recorded keeps its steps.** `@mybeast/sessions` uploads a chunk every 5 seconds. As steps, those
+would push the page's own clicks and calls out of the 30 within minutes, so they are no steps: the recorder says where
+it uploads to, this SDK reads that as each call ends, and you set nothing - whichever of the two loads first. It takes
+a `@mybeast/sessions` newer than 0.1.2.
 
 **A page left open stays someone's.** A token lives 30 minutes (`token_ttl`). Two minutes before it runs out, and when
 the tab comes back into view, the client asks for a fresh one: from `token_url` in the config (mybeast/errors-laravel
@@ -252,6 +258,13 @@ In My Beast's own checkout, where Errors runs at http://localhost:8024/errors:
 1. `php -S 127.0.0.1:8005` in this folder
 2. List `http://localhost:8005` as an origin of the project.
 3. Open `examples/demo.html?key=<public key>`.
+
+### The list the SDKs share
+
+`window[Symbol.for('mybeast.ownAddresses')]` is an array of strings: the addresses the My Beast SDKs on a page call by
+themselves. `@mybeast/sessions` adds where its recorder uploads to (`{url}/v1/parts`), and this SDK reads it:
+`src/own.js` has the rules. Neither SDK imports the other, so the key and the shape are a contract - change them in
+both. `@mybeast/sessions`' tests run the two together when both repositories sit side by side.
 
 ### Tests
 
