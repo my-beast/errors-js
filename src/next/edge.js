@@ -8,7 +8,7 @@
 // `exports` give it to the edge build (`edge-light`). No check-in: an isolate comes and goes, so its beat means nothing.
 
 import { createCapture } from '../node/capture.js';
-import { offReporter, resolveConfig, sayOff } from '../node/config.js';
+import { offReporter, resolveConfig, sayOff, serverName } from '../node/config.js';
 import { requestErrorHandler } from './handler.js';
 
 const TIMEOUT_MS = 3000;
@@ -35,7 +35,16 @@ export function init(options = {}) {
         const send = options.fetch ?? ((...args) => globalThis.fetch(...args));
         const warn = config.quiet ? () => {} : (text) => console.warn(text);
         const capture = createCapture(
-            { environment: config.environment, release: config.release, tags: options.tags, appRoot: null, runtime: { sapi: 'edge' }, runtimeTag: 'edge' },
+            {
+                environment: config.environment,
+                release: config.release,
+                // No host name here: an isolate is no server. A name the host gives (MYBEAST_ERRORS_SERVER) is its own.
+                server: serverName(options.server ?? globalThis.process?.env?.MYBEAST_ERRORS_SERVER, config.environment),
+                tags: options.tags,
+                appRoot: null,
+                runtime: { sapi: 'edge' },
+                runtimeTag: 'edge',
+            },
             { now, warn },
         );
         const pending = new Set();

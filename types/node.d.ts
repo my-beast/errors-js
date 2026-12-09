@@ -16,6 +16,13 @@ export interface NodeInitOptions {
     /** Made `^[a-z0-9_-]{1,32}$` as the PHP SDK does ("EU.prod" is "eu-prod"). Default `production`. */
     environment?: string;
     release?: string | null;
+    /**
+     * Which server, pod or container this is (`worker-3`), so an issue can say "only on worker-3"; `false` sends none.
+     * Default: MYBEAST_ERRORS_SERVER, else the host name - none in the `local` or `development` environment or on macOS
+     * or Windows, where a host name is often its owner's. Made 1-64 of letters, digits and . _ : -. None on the edge
+     * unless named.
+     */
+    server?: string | false;
     /** Kept for every event; `setTag` changes them later. */
     tags?: Tags;
     /** Where events wait to be sent. Default: a folder under the OS's temp folder named after a hash of the url and the secret's public part. */

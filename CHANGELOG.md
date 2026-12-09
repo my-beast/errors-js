@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Which server.** A Node process's events and check-ins name the server, pod or container they came from: the
+  `server` option (`worker-3`), else `MYBEAST_ERRORS_SERVER`, else `os.hostname()`; `false` sends none. A person's own
+  computer - the `local` or `development` environment, macOS, Windows - sends none by itself: its host name is often
+  its owner's. The edge sends only a name it is given; the browser none. README: "On a server (Node)".
+
 ## 0.2.1 - 2026-12-08
 
 - A page that `@mybeast/sessions` also records keeps its steps before an error. The recorder's uploads, a chunk every

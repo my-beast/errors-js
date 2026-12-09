@@ -9,6 +9,7 @@ const errors: ServerReporter = init({
     secret: env.MYBEAST_ERRORS_SECRET,
     environment: 'production',
     release: env.RELEASE ?? null,
+    server: env.MYBEAST_ERRORS_SERVER ?? false,
     spoolPath: undefined,
     tags: { region: 'eu' },
     quiet: false,
