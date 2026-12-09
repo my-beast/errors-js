@@ -1,11 +1,15 @@
 // Takes personal data out of everything a server report carries, before it leaves the process. A port of the rules
 // that matter of the PHP SDK's Capture/Scrubber.php (mybeast/errors-laravel), with the same replacements - [email],
 // [iban], [hetu], Bearer [token], [token], [phone] - so both SDKs read alike. The service runs its own patterns again
-// on arrival. Beyond the PHP ones: a JWT and `sk_`/`pk_` keys are caught however short (the long-token rule wants 40
-// characters), and a run of 15 to 19 digits that passes the Luhn check is a card ([card]). Not 13: a time in
-// milliseconds is 13 digits, and one in ten of those passes the check - an error's message would lose its times.
+// on arrival. Before any of them a key comes out named by its kind (../key-shapes.js: `[secret:stripe]`), as in every
+// scrubber of the family. Beyond the PHP ones: `sk_`/`pk_` keys no shape names (a test key, a publishable one) are
+// caught however short (the long-token rule wants 40 characters), and a run of 15 to 19 digits that passes the Luhn
+// check is a card ([card]). Not 13: a time in milliseconds is 13 digits, and one in ten of those passes the check - an
+// error's message would lose its times.
 //
 // No `node:` import: the edge entry of the Next.js build uses this file too.
+
+import { markKeys } from '../key-shapes.js';
 
 /** Luhn's check: does this digit string look like a card number? */
 function luhn(digits) {
@@ -29,9 +33,7 @@ const card = (match) => {
 // Order matters: e-mails first - they hold dots and digits the later rules would chew up.
 const PATTERNS = [
     [/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email]'],
-    // A JWT: three dot-separated parts, the first two start with `eyJ` ({" in base64).
-    [/\beyJ[A-Za-z0-9_-]{4,}\.eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]*/g, '[token]'],
-    // Our own keys (`sk_<16>.<secret>`) and the common `sk_live_…` kind.
+    // `sk_` and `pk_` keys the shapes leave: a test key, a publishable one, one cut short.
     [/\b(?:sk|pk)_(?:live_|test_)?[A-Za-z0-9]{12,}(?:\.[A-Za-z0-9_-]{16,})?/g, '[token]'],
     // IBAN, with or without grouping spaces.
     [/\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,4})?\b/g, '[iban]'],
@@ -46,7 +48,7 @@ const PATTERNS = [
 ];
 
 function patterns(text) {
-    return PATTERNS.reduce((out, [pattern, replacement]) => out.replace(pattern, replacement), text);
+    return PATTERNS.reduce((out, [pattern, replacement]) => out.replace(pattern, replacement), markKeys(text));
 }
 
 /** Scrubbed text, cut to `max` characters (with an ellipsis). */
@@ -76,6 +78,9 @@ function scrubPath(path) {
                 plain = segment;
             }
             if (plain === '' || UUID.test(plain) || ULID.test(plain)) return segment;
+            // A key in a path - a bot's token in Telegram's addresses - is named, not only hidden.
+            const marked = markKeys(plain);
+            if (marked !== plain) return marked;
             if (/^[A-Za-z0-9_\-.=]{20,}$/.test(plain) && /[A-Za-z]/.test(plain) && /\d/.test(plain)) return '[token]';
 
             const scrubbed = patterns(plain);

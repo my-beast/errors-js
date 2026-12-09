@@ -122,6 +122,9 @@ guest. The token address must be a path on the page's own origin, because the se
   (extensions, `ResizeObserver`) is dropped.
 - **The steps** are paths, methods, statuses and times - see above. Console lines are text the page wrote itself, so keep
   a person's name out of what you log; the service scrubs e-mail addresses, tokens and the like again on arrival.
+- **A key** of a kind My Beast knows (Stripe, AWS, GitHub, Slack, OpenAI, Anthropic, Google, Telegram, Paddle, a
+  private key, a JWT, My Beast's own) leaves the page as its kind, `[secret:stripe]`: in the message, the stack, the
+  steps and the tags. The issue says which key to rotate and where it was.
 
 ## On a server (Node)
 
@@ -192,7 +195,8 @@ The one at `init` promises nothing, so a process that lives a minute (a build, a
   verification token in a path becomes `[token]`. Use `route` for the pattern (`/orders/[id]`). Headers, cookies and
   bodies are never read.
 - **Scrubbed text:** messages, source lines, breadcrumbs and the strings in `contexts` have e-mail addresses
-  (`[email]`), JWTs, `sk_` keys, bearer tokens and long secrets (`[token]`), IBANs (`[iban]`), phone numbers
+  (`[email]`), a key of a kind My Beast knows as its kind (`[secret:stripe]`, `[secret:jwt]`: before anything else),
+  other `sk_` keys, bearer tokens and long secrets (`[token]`), IBANs (`[iban]`), phone numbers
   (`[phone]`), Finnish identity codes (`[hetu]`) and card numbers (`[card]`: 15 to 19 digits that pass Luhn's check)
   replaced - the same words as the PHP SDK's. The service scrubs again on arrival.
 - **Source lines**, 5 before and after each in-app frame, read from disk (at most 25 frames, files over 1 MB skipped,

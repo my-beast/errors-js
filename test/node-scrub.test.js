@@ -6,14 +6,16 @@ test('e-mail addresses become [email]', () => {
     assert.equal(scrubText('failed for aino.virtanen+x@example.co.uk today'), 'failed for [email] today');
 });
 
-test('JWTs, sk_ keys and long tokens become [token]; a Bearer header keeps its word', () => {
+test('sk_ keys no shape names and long tokens become [token]; a key of a known shape is named; a Bearer header keeps its word', () => {
     const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJl';
-    assert.equal(scrubText(`token ${jwt} rejected`), 'token [token] rejected');
+    assert.equal(scrubText(`token ${jwt} rejected`), 'token [secret:jwt] rejected');
     assert.equal(scrubText('key sk_abcdefghij012345.AbCdEfGhIjKlMnOpQrStUv_-x here'), 'key [token] here');
     // Put together at run time: a secret scanner reads the literal as a real Stripe key.
-    assert.equal(scrubText(['sk', 'live', '4eC39HqLyjWDarjtT1zdp7dc'].join('_')), '[token]');
+    assert.equal(scrubText(['sk', 'live', '4eC39HqLyjWDarjtT1zdp7dc'].join('_')), '[secret:stripe]');
+    assert.equal(scrubText(['sk', 'test', '4eC39HqLyjWDarjtT1zdp7dc'].join('_')), '[token]');
     assert.equal(scrubText('Authorization: Bearer abc.def-ghi_jkl=='), 'Authorization: Bearer [token]');
-    assert.equal(scrubText(`Bearer ${jwt}`), 'Bearer [token]');
+    assert.equal(scrubText(`Bearer ${jwt}`), 'Bearer [secret:jwt]');
+
     assert.equal(scrubText(`hash ${'a1'.repeat(25)} end`), 'hash [token] end');
     assert.equal(scrubText('short_snake_case_name stays'), 'short_snake_case_name stays');
 });

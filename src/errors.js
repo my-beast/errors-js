@@ -13,9 +13,12 @@
 // Privacy, fail closed: breadcrumbs carry paths (never queries) and pressed controls' labels; a label leaves starred
 // unless the host gives `maskLabel` (keeping its own UI words readable and starring everything else, say), and inside
 // `privateSelector` it always leaves starred - an aria-label built from a person's name is that person's. A call is
-// recorded by method, path, status and time - never a body, a header or a query value.
+// recorded by method, path, status and time - never a body, a header or a query value. A key in any text it sends - the
+// message, a stack, a cause, a step, a tag - leaves as its kind's marker (key-shapes.js: `[secret:stripe]`), so the
+// page's own key is named to its team and never sent; the service scrubs the rest on arrival.
 
 import { instrumentConsole, instrumentHttp, ownFramesOut } from './instrument.js';
+import { markKeys } from './key-shapes.js';
 import { cleanAddresses, isAmong, saidOwn } from './own.js';
 import { cleanFingerprint, cleanTags, levelOr, mergeTags, tagValue } from './tags.js';
 import { simplePost } from './transport.js';
@@ -63,12 +66,12 @@ function causeOf(value) {
     if (value instanceof Error) {
         return {
             name: String(value.name || 'Error').slice(0, 200),
-            message: String(value.message ?? '').slice(0, 2000),
-            stack: value.stack ? ownFramesOut(String(value.stack)).slice(0, 20000) : null,
+            message: markKeys(String(value.message ?? '')).slice(0, 2000),
+            stack: value.stack ? markKeys(ownFramesOut(String(value.stack))).slice(0, 20000) : null,
         };
     }
 
-    return { name: 'Cause', message: toError(value).message.slice(0, 2000), stack: null };
+    return { name: 'Cause', message: markKeys(toError(value).message).slice(0, 2000), stack: null };
 }
 
 /** The `cause` chain of an error, nearest first, up to 4 deep; a cycle ends it. */
@@ -105,7 +108,7 @@ function cleanData(data) {
     for (const key of Object.keys(data)) {
         if (Object.keys(out).length >= MAX_DATA) break;
         const value = data[key];
-        if (typeof value === 'string') out[key] = value.slice(0, 100);
+        if (typeof value === 'string') out[key] = markKeys(value).slice(0, 100);
         else if (typeof value === 'boolean' || value === null || (typeof value === 'number' && Number.isFinite(value))) out[key] = value;
     }
 
@@ -138,7 +141,7 @@ export function createErrorReporter(client, options = {}) {
     let restore = null;
 
     function crumb(category, message, data = undefined, max = 200) {
-        const entry = { at: new Date(now()).toISOString().slice(11, 23), category, message: String(message).slice(0, max) };
+        const entry = { at: new Date(now()).toISOString().slice(11, 23), category, message: markKeys(message).slice(0, max) };
         const clean = cleanData(data);
         if (clean) entry.data = clean;
         breadcrumbs.push(entry);
@@ -184,14 +187,14 @@ export function createErrorReporter(client, options = {}) {
         const body = {
             ...(eventId ? { event_id: eventId } : {}),
             name: name.slice(0, 200),
-            message: message.slice(0, 2000),
+            message: markKeys(message).slice(0, 2000),
             kind,
             ...(levelOr(level, null) ? { level } : {}),
             url: win?.location?.pathname ?? '/',
-            stack: stack ? stack.slice(0, 20000) : null,
+            stack: stack ? markKeys(stack).slice(0, 20000) : null,
             ...(causes?.length ? { causes } : {}),
             component: options.currentPage?.() ?? null,
-            component_stack: componentStack ? String(componentStack).slice(0, 5000) : null,
+            component_stack: componentStack ? markKeys(componentStack).slice(0, 5000) : null,
             breadcrumbs: [...breadcrumbs],
             ...(Object.keys(merged).length > 0 ? { tags: merged } : {}),
             ...(fingerprint ? { fingerprint } : {}),

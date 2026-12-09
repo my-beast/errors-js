@@ -1,7 +1,10 @@
 // Tags: the host's own facts to tell events apart by (`region: eu`, `plan: pro`). The contract's rules
 // (schemas/v1/browser-error.schema.json): a name `^[a-z][a-z0-9_.-]{0,31}$`, a value of string, number or boolean up to
 // 200 characters, at most 20 of them. A bad one is dropped without a word: a tag must never become the error. Shared
-// by the browser reporter and the server one, so both read alike.
+// by the browser reporter and the server one, so both read alike. A key in a value leaves as its kind's marker
+// (key-shapes.js).
+
+import { markKeys } from './key-shapes.js';
 
 const NAME = /^[a-z][a-z0-9_.-]{0,31}$/;
 export const MAX_TAGS = 20;
@@ -9,7 +12,7 @@ const MAX_VALUE = 200;
 
 /** The value as a tag keeps it, or undefined when it cannot be one. */
 export function tagValue(value) {
-    if (typeof value === 'string') return value.slice(0, MAX_VALUE);
+    if (typeof value === 'string') return markKeys(value).slice(0, MAX_VALUE);
     if (typeof value === 'boolean') return value;
     if (typeof value === 'number' && Number.isFinite(value)) return value; // NaN and Infinity are null in JSON
     return undefined;

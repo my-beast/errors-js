@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- A key in an error leaves as its kind, `[secret:stripe]`, never the key: Stripe, AWS, GitHub, Slack, OpenAI,
+  Anthropic, Google, Telegram and Paddle keys, a private key, a JWT and My Beast's own. The page marks them itself
+  now, in the message, the stack, the causes, the steps, the component stack and the tags; on a server, before any
+  other rule (a JWT, `[token]` until now, is `[secret:jwt]`). The issue then says which key to rotate. Nothing to set.
+
 ## 0.2.1 - 2026-12-08
 
 - A page that `@mybeast/sessions` also records keeps its steps before an error. The recorder's uploads, a chunk every
