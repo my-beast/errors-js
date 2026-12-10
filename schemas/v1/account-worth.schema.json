@@ -1,0 +1,86 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "$id": "mybeast-errors:schemas/v1/account-worth.schema.json",
+    "title": "What a host's accounts pay, v1 (server SDKs)",
+    "description": "What the accounts an environment's errors hit are worth to the host: POST /v1/accounts with this body (gzip with Content-Encoding: gzip), Authorization: Bearer <server secret>. Sent only by a host that set it up (mybeast/errors-laravel: Errors::accountWorthUsing, then its scheduler every ten minutes), never with an event and never from a page. The host does not push its accounts: the service answers with the ones it wants - seen in this environment's errors in the last 30 days, with no worth yet or none heard for a day - and the host answers for those, so an empty list is how it asks. Never counted against the month, and not a sign of life. Answered 202 {\"accepted\": n, \"unknown\": n, \"refused\": [{\"account\": <id or null>, \"reason\": <words>}], \"wanted\": [<account id>, ...], \"more\": <bool>}: accepted are kept, unknown are the ones the host said it does not know, a refused entry does not fit and its account is kept as not known; wanted are at most 200 ids, the latest seen first, and more says whether others wait behind them. Kept by project, environment and account, one current value each; deleted when the account is erased (DELETE /api/v1/accounts/{account}) and when it was not heard for 30 days.",
+    "type": "object",
+    "required": [
+        "environment",
+        "accounts"
+    ],
+    "additionalProperties": false,
+    "properties": {
+        "environment": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,32}$"
+        },
+        "accounts": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+                "type": "object",
+                "required": [
+                    "account"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "account": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9._:-]{1,64}$",
+                        "description": "The account's id as the host's errors carry it (the identity's account)."
+                    },
+                    "known": {
+                        "type": "boolean",
+                        "description": "false: the host does not know this account (it was closed, or its resolver has no answer). What was kept of it is emptied, and it is asked about again in a day."
+                    },
+                    "plan": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 64,
+                        "description": "The plan's name as the host's team says it (\"Business\", \"Free\")."
+                    },
+                    "amount": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 1000000000000,
+                        "description": "What the account pays a month, in the currency's minor units (40000 is EUR 400.00; JPY has none: 5000 is 5,000 yen). A yearly price is its twelfth. 0: it pays nothing - known, and never the same as not known."
+                    },
+                    "currency": {
+                        "type": "string",
+                        "pattern": "^[A-Z]{3}$",
+                        "description": "ISO 4217. Amounts in two currencies are never added up or converted."
+                    },
+                    "label": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 200,
+                        "description": "The account's name, for the host's own team to read on the issue's page (\"Acme\"). Optional. Scrubbed as every text is: an e-mail address in it does not arrive. Shown on the service's pages only; never in its API, its MCP answers, an alert or a webhook."
+                    }
+                },
+                "if": {
+                    "required": [
+                        "known"
+                    ],
+                    "properties": {
+                        "known": {
+                            "const": false
+                        }
+                    }
+                },
+                "then": {
+                    "maxProperties": 2
+                },
+                "else": {
+                    "required": [
+                        "amount",
+                        "currency"
+                    ]
+                }
+            }
+        }
+    }
+}

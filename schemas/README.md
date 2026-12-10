@@ -23,6 +23,7 @@ SDKs. Paths are below `MYBEAST_ERRORS_URL` (`…/errors`).
 | `v1/browser-reports.schema.json` | What a browser reported by itself, counted in the page: what its content security policy blocked, deprecations, interventions (`POST /v1/browser-reports?key=…&t=…`, text/plain, up to 50 kinds a post) |
 | `v1/relayed-browser-reports.schema.json` | Those posts, received by the host itself and passed on (`POST /v1/relayed/browser-reports`, batches of up to 100, gzip) |
 | `v1/deprecations.schema.json` | What PHP, a framework and a host's packages say is deprecated, counted by place, minute by minute (`POST /v1/deprecations`, a minute of a server a batch, up to 500 places, gzip): only when the host's config turned it on |
+| `v1/account-worth.schema.json` | What the accounts an environment's errors hit pay the host a month, for the ones the service asks about (`POST /v1/accounts`, up to 200 accounts, gzip): only from a host that set it up, never counted against the month |
 | `v1/webhook.schema.json` | What the service asks a host to do (`issue.notify`), and how it is signed |
 | `v1/release.schema.json` | A release went live in an environment, and the packages its lock files name (`POST /api/v1/releases`) |
 
@@ -186,6 +187,37 @@ process and sends a minute of a server a batch, from its minutely flush. Off unt
   batch's (500): the page says the list may be longer than it shows.
 - Answered 202 `{"accepted", "duplicates", "refused": [{"file", "line", "reason"}]}`; a refused place never fits and
   is not sent again.
+
+## What an account pays
+
+`POST /v1/accounts`, with the server secret, `{"environment", "accounts": [...]}`, gzip when it says so
+(`v1/account-worth.schema.json`). Only a host that set it up sends it: mybeast/errors-laravel once the app gave it a
+resolver (`Errors::accountWorthUsing`), from its scheduler every ten minutes, and only while it sends everything
+(`sends: full`). An amount is the host's business data: it is never on an event, never sent from a page, and a
+project that sends none sees the pages it saw before.
+
+- **Pulled, not pushed.** The answer names the accounts the service wants: the ones this environment's errors hit in
+  the last 30 days (or as long as the project keeps events, when that is shorter), customers only, that have no
+  worth yet or whose worth was not heard for a day - at most 200, the latest seen first, `more` when others wait. An
+  empty `accounts` is how a host asks. So the host never sends its customer list: only the accounts its errors
+  already named.
+- An entry is the account's id and what it pays a month: `amount` in the currency's minor units, `currency` (ISO
+  4217), and optionally its `plan` and a `label` - the account's name, for the host's own team. A yearly price is its
+  twelfth. `amount: 0` is an account that pays nothing: known. `{"account", "known": false}` is one the host does not
+  know: what was kept of it is emptied and it is asked about again in a day.
+- **Not known is never 0.** An issue's pages say how many of the accounts it hit are not known, and add up only the
+  ones that are. Amounts in two currencies are never added up or converted: each currency has its own sum.
+- Kept by project, environment and account, one current value each (no history). A worth not heard for 3 days is
+  stale and the pages say since when; one not heard for 30 days is deleted. `DELETE /api/v1/accounts/{account}`
+  deletes it in every environment, with the account's events.
+- A `label` is shown on the service's own pages only: never in its API or MCP answers (they give numbers), an alert,
+  a notice or a webhook. An e-mail address in it does not arrive: the SDK scrubs it as any text, and the door does
+  again.
+- Never counted against the month, and not a sign of life: only `/v1/errors` and `/v1/checkins` are.
+- Answered 202 `{"accepted", "unknown", "refused": [{"account", "reason"}], "wanted": [...], "more"}`. A refused
+  entry does not fit (an amount with no currency, a currency that is no three letters) and is not sent again as it
+  is: its account is kept as not known. A service from before this door answers 404: the SDK says so once a day and
+  sends nothing more until then.
 
 ## The host's server API
 
