@@ -22,6 +22,7 @@ SDKs. Paths are below `MYBEAST_ERRORS_URL` (`…/errors`).
 | `v1/tag-counts.schema.json` | The same requests and job attempts by the values of the tags an app compares (`POST /v1/tag-counts`, a minute of a server a batch, up to 5,000 entries, gzip): what an issue's failing events are held against |
 | `v1/browser-reports.schema.json` | What a browser reported by itself, counted in the page: what its content security policy blocked, deprecations, interventions (`POST /v1/browser-reports?key=…&t=…`, text/plain, up to 50 kinds a post) |
 | `v1/relayed-browser-reports.schema.json` | Those posts, received by the host itself and passed on (`POST /v1/relayed/browser-reports`, batches of up to 100, gzip) |
+| `v1/deprecations.schema.json` | What PHP, a framework and a host's packages say is deprecated, counted by place, minute by minute (`POST /v1/deprecations`, a minute of a server a batch, up to 500 places, gzip): only when the host's config turned it on |
 | `v1/webhook.schema.json` | What the service asks a host to do (`issue.notify`), and how it is signed |
 | `v1/release.schema.json` | A release went live in an environment, and the packages its lock files name (`POST /api/v1/releases`) |
 
@@ -157,6 +158,34 @@ sends nothing here.
   exactly that id, in every environment of the project: what was counted under it moves to the tag's `cap` bucket,
   so every share is still of the same traffic, and `erased` counts each value that went. A tag that names a person is
   no tag to compare: an id shaped like a word (`acme`) is counted as it is, and kept as long as the counts.
+
+## Deprecations, counted by place
+
+`POST /v1/deprecations`, with the server secret, `{"id", "environment", "release", "minute", "places": [...],
+"dropped"}`, gzip when it says so (`v1/deprecations.schema.json`). mybeast/errors-laravel hears them through Laravel's
+own hand-off to its "deprecations" log channel - it sets no error handler and touches no channel -, counts them in the
+process and sends a minute of a server a batch, from its minutely flush. Off until the host's config turns it on
+(`MYBEAST_ERRORS_DEPRECATIONS=true`).
+
+- A place is a level (`php`: PHP's own, `E_DEPRECATED`; `user`: raised by code, `E_USER_DEPRECATED`), who deprecates
+  (`by`: `"php"`, a Composer package, `"app"`, or null), the message with its values taken out, a file from the app's
+  root and a line, and whose code that line is (`owner`: `"app"` or the package under `vendor/`). For a library's
+  deprecation the line is the one that called the deprecated function - what a team has to change -, not the
+  library's own `trigger_error()`. A Blade view is named by its source, with line 0.
+- Counted, never kept one by one: a place has a count a day, the hours of the day it was raised in, when it was first
+  and last seen and in which releases. Kept for 30 days after it was last seen. Never an error event, never counted
+  against the month, no alert, and not a sign of life: only `/v1/errors` and `/v1/checkins` are.
+- A batch with no places says the host is listening, on which release: the SDK sends one an hour while nothing is
+  raised, and at once after a new release. A place reads as gone since a release only when a newer release was heard
+  after the place was last seen and it has been silent for longer than it ever was before.
+- A batch's `id` taken before: every place is a duplicate. The SDK makes it from the minute and what it holds.
+- A project holds so many places (`errors.deprecations.max_places`, 1,000 a project): one more is refused as
+  `no-room`, the rest are kept. A `minute` older than 7 days: every place `too-old`. Ahead of the service's clock:
+  placed at now.
+- `dropped` counts what was raised past the room for distinct places - a process's (200 between two writes), a
+  batch's (500): the page says the list may be longer than it shows.
+- Answered 202 `{"accepted", "duplicates", "refused": [{"file", "line", "reason"}]}`; a refused place never fits and
+  is not sent again.
 
 ## The host's server API
 

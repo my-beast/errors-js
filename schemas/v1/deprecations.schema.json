@@ -1,0 +1,116 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "$id": "mybeast-errors:schemas/v1/deprecations.schema.json",
+    "title": "Deprecations counted by place, v1 (server SDKs)",
+    "description": "What PHP, a framework and a host's packages say is deprecated, counted by the place that raises it, minute by minute: POST /v1/deprecations with this body (gzip with Content-Encoding: gzip), Authorization: Bearer <server secret>. A place is a message with its values taken out, a file from the app's root and a line, whose code that line is and who deprecates it - counts, never one deprecation by itself, never a value, an argument or a path of the server. Sent by the SDK's minutely flush, off the request's path, and only when the host's config turned it on. Never counted against the month, and never an error event. A batch with no places says the host is listening, on which release: sent once an hour while nothing is raised, so the service can tell a place that is gone from one that was not heard. Answered 202 {\"accepted\": n, \"duplicates\": n, \"refused\": [{\"file\": <file>, \"line\": n, \"reason\": <words>}]}: a batch whose id was taken before is all duplicates; a refused place never fits and is not sent again. The service keeps a place with its count by day, when it was first and last seen and in which release, for 30 days after it was last seen.",
+    "type": "object",
+    "required": [
+        "id",
+        "environment",
+        "minute",
+        "places"
+    ],
+    "additionalProperties": false,
+    "properties": {
+        "id": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+            "description": "The batch, given when the SDK summed it: sent again (an answer that never came), it is not counted twice."
+        },
+        "environment": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,32}$"
+        },
+        "release": {
+            "type": [
+                "string",
+                "null"
+            ],
+            "maxLength": 64,
+            "description": "The release of the process that sends: the host is listening on it now."
+        },
+        "minute": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The minute the places were raised in (UTC, seconds 00); for a batch with no places, the minute it was made. Older than 7 days: refused; ahead of the service's clock: placed at now."
+        },
+        "places": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+                "type": "object",
+                "required": [
+                    "level",
+                    "message",
+                    "file",
+                    "line",
+                    "owner",
+                    "count"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "release": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 64,
+                        "description": "The release that raised it. A place not raised since a newer release was heard reads as gone since that release."
+                    },
+                    "level": {
+                        "type": "string",
+                        "enum": [
+                            "php",
+                            "user"
+                        ],
+                        "description": "php: PHP's own (E_DEPRECATED), raised on the line that does the deprecated thing. user: raised by code (E_USER_DEPRECATED) - a library's or the app's own trigger_error(), or PHP 8.4's #[\\Deprecated] attribute."
+                    },
+                    "by": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "pattern": "^(php|app|[a-z0-9][a-z0-9_.-]*/[a-z0-9][a-z0-9_.-]*)$",
+                        "maxLength": 128,
+                        "description": "Who deprecates: \"php\" for PHP's own; for the others the Composer package whose code announces it (\"acme/reports\", \"laravel/framework\"), \"app\" for the app's own code; null when it cannot be told."
+                    },
+                    "message": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 300,
+                        "description": "The deprecation's message with its values taken out: what a scrubber knows (an e-mail, a key), the server's folders, a number of three digits or more, and anything a message quotes that does not read as a name of code."
+                    },
+                    "file": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255,
+                        "description": "The file of the place, from the app's root (\"app/Billing.php\", \"vendor/acme/reports/src/Report.php\"); a Blade view by its source (\"resources/views/orders/show.blade.php\"); a file outside the app by its last three parts. For a library's deprecation it is the line that called the deprecated function, not the library's own trigger_error()."
+                    },
+                    "line": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000000,
+                        "description": "0: no line - a Blade view, whose compiled line is not the view's."
+                    },
+                    "owner": {
+                        "type": "string",
+                        "pattern": "^(app|[a-z0-9][a-z0-9_.-]*/[a-z0-9][a-z0-9_.-]*)$",
+                        "maxLength": 128,
+                        "description": "Whose code the place is in: \"app\" for the app's own, or the Composer package under vendor/ (\"acme/reports\") - a place the team fixes by updating the package."
+                    },
+                    "count": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 100000000
+                    }
+                }
+            }
+        },
+        "dropped": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000000,
+            "description": "Deprecations raised past the room for distinct places - a process's (200 between two writes) or a batch's (500) -: counted, without their place."
+        }
+    }
+}
