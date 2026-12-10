@@ -6,8 +6,11 @@
 // again (install() twice, or two reporters on one page: the first one records).
 //
 // Privacy, fail closed: a call is its method, its path with no query (another origin: its host and the path), its status
-// and how long it took - never a body, a header or a query value. A console line is cut to 300 characters; only
-// strings are written out, everything else by its type.
+// and how long it took - never a body, a header or a query value. Another origin's call also carries its host alone
+// (`data.host`, never an IP address), which is how Errors tells another service's failure from the page's own. A
+// console line is cut to 300 characters; only strings are written out, everything else by its type.
+
+import { noteCall } from './calls.js';
 
 const WRAPPED = Symbol.for('mybeast.errors.wrapped');
 const XHR = Symbol('mybeast.errors.xhr');
@@ -21,6 +24,19 @@ export function callTarget(url, base = 'http://localhost') {
         return target.origin === new URL(base).origin ? target.pathname : `${target.host}${target.pathname}`;
     } catch {
         return '';
+    }
+}
+
+/** The host of a call to another origin, alone - no port, never an IP address -; null for the page's own. */
+export function callHost(url, base = 'http://localhost') {
+    try {
+        const target = new URL(url, base);
+        if (target.origin === new URL(base).origin) return null;
+        const host = target.hostname.toLowerCase().replace(/\.$/, '');
+
+        return host === '' || host.startsWith('[') || /^\d{1,3}(\.\d{1,3}){3}$/.test(host) ? null : host;
+    } catch {
+        return null;
     }
 }
 
@@ -60,10 +76,13 @@ function mark(wrapper, alias) {
 export function instrumentHttp(win, { record, own, base, now }) {
     const restores = [];
 
-    function done(url, method, started, status) {
+    // `failed`: what a fetch was rejected with, noted beside the host it went to (calls.js).
+    function done(url, method, started, status, failed = undefined) {
         try {
             if (own(url)) return;
-            record(callTarget(url, base()), { method, status, ms: Math.max(0, Math.round(now() - started)) });
+            const host = callHost(url, base());
+            record(callTarget(url, base()), { method, status, ms: Math.max(0, Math.round(now() - started)), ...(host ? { host } : {}) });
+            if (failed !== undefined && host) noteCall(failed, host);
         } catch {
             /* bookkeeping never reaches the page */
         }
@@ -88,7 +107,7 @@ export function instrumentHttp(win, { record, own, base, now }) {
             try {
                 result = original.apply(this, arguments);
             } catch (error) {
-                done(url, method, started, 0);
+                done(url, method, started, 0, error);
                 throw error;
             }
 
@@ -103,7 +122,7 @@ export function instrumentHttp(win, { record, own, base, now }) {
                         return response;
                     },
                     (reason) => {
-                        done(url, method, started, 0);
+                        done(url, method, started, 0, reason);
                         throw reason;
                     },
                 );
@@ -111,6 +130,17 @@ export function instrumentHttp(win, { record, own, base, now }) {
 
             return result;
         }, 'mybeastFetch');
+
+        // What the fetch it stands for carries stays readable on it: a framework that marked the one it patched
+        // (Next.js) still finds its mark, and does not patch it again.
+        for (const key of Reflect.ownKeys(original)) {
+            if (key === 'name' || key === 'length' || key === 'prototype' || key === 'displayName' || key === WRAPPED) continue;
+            try {
+                Object.defineProperty(wrapped, key, Object.getOwnPropertyDescriptor(original, key));
+            } catch {
+                /* one that cannot be copied stays the original's */
+            }
+        }
 
         win.fetch = wrapped;
         restores.push(() => {

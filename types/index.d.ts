@@ -62,7 +62,8 @@ export interface ErrorReporterOptions {
     /** At most this many reports in any 5 minutes (the same error: once in 5 minutes). Default 10. */
     maxReports?: number;
     /**
-     * Steps before an error: the page's own fetch and XMLHttpRequest calls (method, path, status, time - never a body or a query). Default true.
+     * Steps before an error: the page's own fetch and XMLHttpRequest calls (method, path, status, time - never a body or a query; another origin's host
+     * alone besides, which tells another service's failure from the page's own). Default true.
      * This SDK's own calls are left out, and so are the ones another My Beast SDK on the page makes by itself (@mybeast/sessions' uploads).
      */
     http?: boolean;

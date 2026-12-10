@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { init } from '../src/client.js';
 import { causesOf, createErrorReporter } from '../src/errors.js';
-import { callTarget, ownFramesOut } from '../src/instrument.js';
+import { callHost, callTarget, ownFramesOut } from '../src/instrument.js';
 import { clientTokenFixture, readJson, root, schemaDir } from './fixtures.js';
 
 const { token, public_key: key } = clientTokenFixture();
@@ -72,7 +72,7 @@ test('a fetch is recorded when it ends: method, path with no query, status, time
 
     assert.deepEqual(crumbs(sent).map((c) => [c.category, c.message, c.data]), [
         ['http', '/api/orders', { method: 'POST', status: 404, ms: 40 }],
-        ['http', 'cdn.example.org/a/b.json', { method: 'GET', status: 404, ms: 40 }],
+        ['http', 'cdn.example.org/a/b.json', { method: 'GET', status: 404, ms: 40, host: 'cdn.example.org' }],
     ]);
     assert.ok(!JSON.stringify(sent[0].body.breadcrumbs).includes('secret'));
     fits(sent[0].body);
@@ -528,6 +528,30 @@ test('maxReports is still the option for the cap', () => {
     for (let i = 0; i < 5; i++) reporter.captureException(new Error(`n${i}`));
 
     assert.equal(sent.length, 2);
+});
+
+test("a fetch to another origin that never answered says its host: what tells another service's failure from the page's own", async () => {
+    const failure = new TypeError('Failed to fetch');
+    const win = fakeWindow({ fetch: () => Promise.reject(failure) });
+    const { sent, reporter } = setup({ win });
+
+    await assert.rejects(win.fetch('https://api.stripe.com/v1/payment_intents/pi_123/confirm?client_secret=x'), (e) => e === failure);
+    await assert.rejects(win.fetch('/api/cart'), (e) => e === failure);
+    await assert.rejects(win.fetch('http://192.168.1.10/status'), (e) => e === failure);
+    reporter.captureException(failure);
+
+    assert.deepEqual(crumbs(sent).map((c) => c.data.host), ['api.stripe.com', undefined, undefined]);
+    fits(sent[0].body);
+});
+
+test('callHost: another origin\'s host alone, lower case and with no port; none for the page\'s own or an IP address', () => {
+    assert.equal(callHost('https://API.Stripe.com:443/v1/x?y=1', 'https://app.example.com/'), 'api.stripe.com');
+    assert.equal(callHost('https://api.example.org:8443/a', 'https://app.example.com/'), 'api.example.org');
+    assert.equal(callHost('/a', 'https://app.example.com/'), null);
+    assert.equal(callHost('https://app.example.com/a', 'https://app.example.com/z'), null);
+    assert.equal(callHost('http://10.1.2.3/a', 'https://app.example.com/'), null);
+    assert.equal(callHost('http://[::1]:8080/a', 'https://app.example.com/'), null);
+    assert.equal(callHost('http://[bad', 'https://app.example.com/'), null);
 });
 
 test('callTarget: the path on the page\'s origin, host and path elsewhere, never a query', () => {

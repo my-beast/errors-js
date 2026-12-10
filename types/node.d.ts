@@ -24,6 +24,12 @@ export interface NodeInitOptions {
     appRoot?: string;
     /** No word on console.warn at all (the one that says the SDK is off included). */
     quiet?: boolean;
+    /**
+     * Once `install()` runs, the process's own fetch calls are steps before an error: the method, the host alone (never
+     * a path, a query, a body or an IP address), the status and the time - what tells another service's failure from
+     * the app's own. This SDK's own calls are left out. Default true.
+     */
+    http?: boolean;
     /** For tests. Default: the global `fetch`. */
     fetch?: ServerFetch;
     /** The clock in milliseconds (for tests). Default `Date.now`. */

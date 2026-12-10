@@ -12,6 +12,12 @@
   release a deploy replaced. It takes a service that knows `old_page` (an older one ignores it).
 - `reloadOldPages` (off by default) reloads such a page once, guarded per tab in `sessionStorage`; a page someone typed
   into is never reloaded. `onOldPage` tells the app either way, for its own banner.
+- Another service's failure, told from your app's own: a page's call to another origin carries its host alone as
+  `host` in its step (never an IP address), so a "Failed to fetch" right after a call to Stripe reads as Stripe's.
+- `@mybeast/errors/node` (and `/next`): once `install()` runs, the process's `fetch` calls are steps too - the method,
+  the host alone, the status and the time; never a path, a query, a body or an IP address. A `fetch` that failed puts
+  the host it went to on its error as `call`. The SDK's own calls are left out, a framework's mark on the `fetch` it
+  patched stays readable (Next.js does not patch twice), and `http: false` leaves `fetch` alone.
 
 ## 0.2.1 - 2026-12-08
 

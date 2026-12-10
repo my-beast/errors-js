@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { instrumentHttp } from '../instrument.js';
 import { createCapture } from './capture.js';
 import { offReporter, resolveConfig, sayOff } from './config.js';
 import { createSourceReader } from './source.js';
@@ -69,6 +70,15 @@ function rejectionMode() {
  * @param {object} options see types/node.d.ts
  * @returns the reporter - or one that does nothing when the url or the secret is missing or malformed. Never throws.
  */
+/** An address's origin, or null when it is none. */
+function originOf(url) {
+    try {
+        return new URL(String(url)).origin;
+    } catch {
+        return null;
+    }
+}
+
 export function init(options = {}) {
     try {
         const config = resolveConfig(options);
@@ -109,6 +119,7 @@ function createReporter(config, options) {
     let queued = 0;
     let debounce = null;
     let installed = false;
+    let restoreHttp = null;
     let rethrowing = NOTHING;
     const timers = [];
     const said = new Set();
@@ -257,6 +268,18 @@ function createReporter(config, options) {
         // The monitor sees an uncaught exception and changes nothing: Node does what it would have, and by then the event is in the spool.
         process.on('uncaughtExceptionMonitor', onUncaught);
         process.on('unhandledRejection', onRejection);
+        // The process's calls as steps (`http: false` keeps them out): what tells another service's failure - a
+        // timeout, a refused connection, a 5xx from Stripe or OpenAI - from the app's own. Not this SDK's own calls.
+        if (options.http !== false) {
+            const service = originOf(config.url);
+            restoreHttp = instrumentHttp(globalThis, {
+                record: (_message, data) => capture.addCall(data),
+                own: (url) => service !== null && originOf(url) === service,
+                // No page here: every call is to another origin.
+                base: () => 'http://mybeast.invalid',
+                now,
+            });
+        }
     }
 
     function captureException(error, opts) {
@@ -280,6 +303,8 @@ function createReporter(config, options) {
         if (installed) {
             process.off('uncaughtExceptionMonitor', onUncaught);
             process.off('unhandledRejection', onRejection);
+            restoreHttp?.();
+            restoreHttp = null;
             installed = false;
         }
     }

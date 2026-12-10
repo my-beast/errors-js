@@ -67,8 +67,9 @@ causes:
 
 - **`ui.click`, `navigation`** - a pressed control's label (starred, see below) and the page's changes: the path only.
 - **`http`** - every `fetch` and `XMLHttpRequest` the page makes, noted when it ends: the path with no query (another
-  origin: its host and path), and `{method, status, ms}` - status `0` when nothing answered. Never a body, a header or
-  a query value. Left out: the SDK's own calls and the token address, the calls another My Beast SDK on the page makes
+  origin: its host and path), and `{method, status, ms}` - status `0` when nothing answered -, with another origin's
+  host alone as `host` (never an IP address): how Errors tells a call to Stripe that never answered from your page's
+  own failure. Never a body, a header or a query value. Left out: the SDK's own calls and the token address, the calls another My Beast SDK on the page makes
   by itself (`@mybeast/sessions`' uploads) and the addresses you name in `ignoreCalls` - see below. The wrapping
   changes nothing for the page: same promise, same errors, and a second `install()` does not wrap twice.
   `http: false` turns it off.
@@ -206,6 +207,11 @@ one warning - kept, it would hold up every event after it.
   something else), the reason is thrown again on the next turn: the process ends, or your own `uncaughtException`
   handler runs, exactly as it would have without the SDK. If you have a listener of your own, nothing is thrown again:
   you decided.
+- the process's own `fetch` calls become steps (`http`): the method, the host alone - never a path, a query, a body,
+  a header or an IP address -, the status (`0` when nothing answered) and the time. A `fetch` that failed puts the
+  host it went to on its error too, so Errors can tell Stripe or OpenAI not answering from your app's own bug. The SDK's
+  own calls are left out, the wrapping changes nothing for the caller (same promise, same errors), and `close()` puts
+  the process's `fetch` back. `http: false` leaves `fetch` alone.
 
 **A check-in** goes at `init` and every hour while the process lives (`sdk: node`, the version, `node 22.3`, and
 ` · next 15.5` where the app has Next.js), so an environment with no errors can be told from one that cannot send.
