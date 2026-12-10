@@ -77,10 +77,11 @@ test('end to end: a request error becomes a spooled event whose route is the pat
     const dir = tempDir();
     const errors = init({ url: URL_OK, secret: SECRET, spoolPath: join(dir, 'spool'), appRoot: dir, quiet: true, fetch: fakeService() });
     t.after(() => errors.close());
+    const session = 'c00k1e-v4lue-9f2e'; // the request's cookie: its value never leaves
 
     requestErrorHandler(errors)(
         Object.assign(new Error('boom for aino@example.com'), { digest: 'd1' }),
-        { path: '/orders/17?email=a@b.com', method: 'POST', headers: { cookie: 'session=secret' } },
+        { path: '/orders/17?email=a@b.com', method: 'POST', headers: { cookie: `session=${session}` } },
         { routerKind: 'App Router', routePath: '/orders/[id]', routeType: 'route' },
     );
 
@@ -90,7 +91,8 @@ test('end to end: a request error becomes a spooled event whose route is the pat
     assert.equal(event.request_url, '/orders/17?email=');
     assert.equal(event.message, 'boom for [email]');
     assert.deepEqual(event.context.tags, { router: 'app', route_type: 'route', digest: 'd1', runtime: `node ${process.versions.node.split('.')[0]}`, handled_by: 'request' });
-    assert.ok(!JSON.stringify(event).includes('secret'));
+    // The value itself, not a word such as "secret": the event holds file paths, and a folder may be called anything.
+    assert.ok(!JSON.stringify(event).includes(session), 'the cookie never leaves');
 });
 
 test('init from /next is the Node one - until NEXT_RUNTIME says edge', async (t) => {
