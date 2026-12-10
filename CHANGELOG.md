@@ -6,6 +6,12 @@
   Anthropic, Google, Telegram and Paddle keys, a private key, a JWT and My Beast's own. The page marks them itself
   now, in the message, the stack, the causes, the steps, the component stack and the tags; on a server, before any
   other rule (a JWT, `[token]` until now, is `[secret:jwt]`). The issue then says which key to rotate. Nothing to set.
+- Pages still on an old release: a page that can't load a file of its own code after a deploy removed it (Vite's
+  `vite:preloadError`, webpack's and Turbopack's `ChunkLoadError`, a stylesheet, the browsers' words for a failed
+  dynamic import) says so once a page load, as `old_page` with its release. Errors gathers them in one issue per
+  release a deploy replaced. It takes a service that knows `old_page` (an older one ignores it).
+- `reloadOldPages` (off by default) reloads such a page once, guarded per tab in `sessionStorage`; a page someone typed
+  into is never reloaded. `onOldPage` tells the app either way, for its own banner.
 
 ## 0.2.1 - 2026-12-08
 

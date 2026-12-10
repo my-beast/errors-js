@@ -89,6 +89,27 @@ export interface ErrorReporterOptions {
     /** Which pressed labels may stay readable. Default: every one starred. */
     maskLabel?: (label: string, element: Element) => string;
     onReported?: (detail: ReportedDetail) => void;
+    /**
+     * A page still on an old release that can't load a file of its own code (a deploy removed it) reloads itself, once:
+     * never twice for the same release in a tab, never twice within a minute, never without sessionStorage, and never
+     * once someone has typed into the page. Default false.
+     */
+    reloadOldPages?: boolean;
+    /** Called once a page load when the page can't load a file of its own code: show your own "A new version is out" there. */
+    onOldPage?: (page: OldPage) => void;
+}
+
+/** A page that couldn't load a file of its own code, most often one still on a release a deploy removed the files of. */
+export interface OldPage {
+    /** The page's release. */
+    release: string | null;
+    /** The file it couldn't load: a path on the page's own origin, else the whole address. Null when the browser didn't say. */
+    file: string | null;
+    by: 'vite' | 'webpack' | 'import' | 'css' | 'turbopack';
+    /** True when the page reloads now. */
+    reloading: boolean;
+    /** Why it doesn't: the reload is off, someone typed into the page, it reloaded for this release (or a minute ago) already, or the tab keeps no sessionStorage. */
+    why: 'off' | 'typed' | 'again' | 'storage' | null;
 }
 
 export type ErrorKind = 'manual' | 'error' | 'unhandledrejection' | 'react' | 'message';

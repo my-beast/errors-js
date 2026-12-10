@@ -16,9 +16,13 @@
 // recorded by method, path, status and time - never a body, a header or a query value. A key in any text it sends - the
 // message, a stack, a cause, a step, a tag - leaves as its kind's marker (key-shapes.js: `[secret:stripe]`), so the
 // page's own key is named to its team and never sent; the service scrubs the rest on arrival.
+//
+// A page still on an old release that can't load a file of its own code is told once a page load, as an old page
+// (oldpage.js), and with `reloadOldPages` reloads once.
 
 import { instrumentConsole, instrumentHttp, ownFramesOut } from './instrument.js';
 import { markKeys } from './key-shapes.js';
+import { oldPageOf, oldPages } from './oldpage.js';
 import { cleanAddresses, isAmong, saidOwn } from './own.js';
 import { cleanFingerprint, cleanTags, levelOr, mergeTags, tagValue } from './tags.js';
 import { simplePost } from './transport.js';
@@ -123,6 +127,7 @@ function cleanData(data) {
  *   http?: boolean, ignoreCalls?: string[], console?: boolean, tags?: object, now?: () => number,
  *   currentPage?: () => (string|null), currentRecording?: () => ({id: string, startedAt: number}|null),
  *   maskLabel?: (label: string, element: Element) => string, onReported?: (detail: object) => void,
+ *   reloadOldPages?: boolean, onOldPage?: (info: object) => void,
  * }} options
  */
 export function createErrorReporter(client, options = {}) {
@@ -139,6 +144,13 @@ export function createErrorReporter(client, options = {}) {
     let stamps = []; // when each report in the last 5 minutes was sent
     let lastReference = null;
     let restore = null;
+    const old = oldPages({
+        win,
+        now,
+        release: options.release ?? client?.release ?? null,
+        reload: options.reloadOldPages === true,
+        onOldPage: options.onOldPage,
+    });
 
     function crumb(category, message, data = undefined, max = 200) {
         const entry = { at: new Date(now()).toISOString().slice(11, 23), category, message: markKeys(message).slice(0, max) };
@@ -175,7 +187,7 @@ export function createErrorReporter(client, options = {}) {
     }
 
     /** @returns {string|null} the report's reference, or null when it was not sent */
-    function report({ name, message, stack, kind, causes, componentStack, level, callTags, fingerprint }) {
+    function report({ name, message, stack, kind, causes, componentStack, level, callTags, fingerprint, oldPage }) {
         // Where the page's own code stood, not where this SDK watched it from.
         stack = ownFramesOut(stack);
         if (!client || ignore.some((re) => re.test(message) || re.test(stack ?? ''))) return null;
@@ -198,6 +210,7 @@ export function createErrorReporter(client, options = {}) {
             breadcrumbs: [...breadcrumbs],
             ...(Object.keys(merged).length > 0 ? { tags: merged } : {}),
             ...(fingerprint ? { fingerprint } : {}),
+            ...(oldPage ? { old_page: oldPage } : {}),
             release: options.release ?? client.release ?? null,
             env: client.env,
             ...(recording
@@ -218,11 +231,19 @@ export function createErrorReporter(client, options = {}) {
      * @param {{kind?: string, componentStack?: string|null, level?: string, tags?: object, fingerprint?: string[]}} [opts]
      * @returns {string|null} the report's reference, or null when it was not sent (ignored, a repeat, over the cap)
      */
-    function captureException(value, { kind = 'manual', componentStack = null, level, tags: callTags, fingerprint } = {}) {
-        try {
-            const error = toError(value);
+    function captureException(value, opts = {}) {
+        return capture(value, opts, null);
+    }
 
-            return report({
+    /** `by`: the old page's sign when the caller knows it (Vite's own event), else what the error says. */
+    function capture(value, { kind = 'manual', componentStack = null, level, tags: callTags, fingerprint } = {}, by) {
+        try {
+            if (old.leaving()) return null; // the page reloads: what it says on its way out is no news
+            const error = toError(value);
+            const page = client ? old.check(error, by) : null;
+            if (page?.skip) return null; // its old files were told of once already
+
+            const reference = report({
                 name: String(error.name || 'Error'),
                 message: String(error.message || 'Unknown error'),
                 stack: String(error.stack || ''),
@@ -232,7 +253,11 @@ export function createErrorReporter(client, options = {}) {
                 level,
                 callTags,
                 fingerprint: cleanFingerprint(fingerprint),
+                oldPage: page?.page,
             });
+            page?.then();
+
+            return reference;
         } catch {
             return null; // Reporting must never become the error.
         }
@@ -241,6 +266,8 @@ export function createErrorReporter(client, options = {}) {
     /** Something the page says in words: no error object, no stack. */
     function captureMessage(text, { level, tags: callTags, fingerprint } = {}) {
         try {
+            if (old.leaving()) return null;
+
             return report({
                 name: 'Message',
                 message: String(text ?? '') || 'Empty message',
@@ -287,6 +314,13 @@ export function createErrorReporter(client, options = {}) {
             else if (event.message) captureException(new Error(event.message), { kind: 'error' });
         };
         const onRejection = (event) => captureException(event.reason, { kind: 'unhandledrejection' });
+        // Vite's preload helper: a part of the page that didn't load. An error the part's own code threw comes here
+        // too, and again as the import's rejection - that one goes the usual way.
+        const onPreload = (event) => {
+            if (!oldPageOf(event?.payload, win.location?.href)) return;
+            capture(event.payload, { kind: 'error' }, 'vite');
+            if (old.leaving()) event.preventDefault?.(); // the page reloads: Vite needn't throw it at the app
+        };
         const onPop = () => crumb('navigation', win.location.pathname);
         const onClick = (event) => {
             const target = event.target;
@@ -301,10 +335,11 @@ export function createErrorReporter(client, options = {}) {
 
         win.addEventListener('error', onError);
         win.addEventListener('unhandledrejection', onRejection);
+        win.addEventListener('vite:preloadError', onPreload);
         win.addEventListener('popstate', onPop);
         win.document?.addEventListener('click', onClick, true);
 
-        const undo = [];
+        const undo = [old.listen()];
         if (options.http !== false) {
             undo.push(
                 instrumentHttp(win, {
@@ -327,6 +362,7 @@ export function createErrorReporter(client, options = {}) {
         restore = () => {
             win.removeEventListener?.('error', onError);
             win.removeEventListener?.('unhandledrejection', onRejection);
+            win.removeEventListener?.('vite:preloadError', onPreload);
             win.removeEventListener?.('popstate', onPop);
             win.document?.removeEventListener?.('click', onClick, true);
             undo.forEach((fn) => fn());

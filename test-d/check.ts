@@ -19,6 +19,8 @@ const errors = createErrorReporter(client, {
     tags: { region: 'eu', beta: true, seats: 4 },
     maxReports: 10,
     now: () => Date.now(),
+    reloadOldPages: true,
+    onOldPage: ({ reloading, why, file }) => (reloading ? undefined : why === 'typed' && file !== null ? file.length : undefined),
 });
 errors.install();
 createRoot(document.body, errors.reactRootOptions({ onUncaught: () => undefined }));

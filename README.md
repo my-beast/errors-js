@@ -50,6 +50,8 @@ const errors = createErrorReporter(client, {
     console: true,                                    // steps: console.error and console.warn (false turns it off)
     tags: { region: 'eu' },                           // facts to tell events apart by, on every report
     maxReports: 10,                                   // at most this many reports in any 5 minutes
+    reloadOldPages: false,                            // a page still on a removed release reloads itself once (below)
+    onOldPage: ({ reloading }) => {},                 // e.g. your own "A new version is out" when it doesn't
 });
 errors.install();                                     // once, before the app renders
 
@@ -125,6 +127,28 @@ guest. The token address must be a path on the page's own origin, because the se
 - **A key** of a kind My Beast knows (Stripe, AWS, GitHub, Slack, OpenAI, Anthropic, Google, Telegram, Paddle, a
   private key, a JWT, My Beast's own) leaves the page as its kind, `[secret:stripe]`: in the message, the stack, the
   steps and the tags. The issue says which key to rotate and where it was.
+
+### Pages still on an old release
+
+A page opened before a deploy keeps the release it was opened on. When it then loads a part of the app it hasn't
+loaded yet - a lazy route, a component, its styles - and the deploy removed that release's files, the load fails. The
+SDK knows such a failure, whatever the bundler and the browser call it: Vite's `vite:preloadError`, webpack's and
+Turbopack's `ChunkLoadError`, a stylesheet that didn't load, and the browsers' own words for a module they couldn't
+import. It says so once a page load (`old_page` in the report, with the page's `release`), and Errors puts every such
+page of a release a deploy replaced into one issue, which tells nobody and resolves itself once they stop. Set
+`release` - the same name your server reports - or Errors can't tell an old page from a broken deploy.
+
+- `reloadOldPages: true` reloads such a page once, so the person gets the new release instead of an error. The tab
+  remembers it in `sessionStorage`: never twice for the same release, never twice within a minute, and never without
+  `sessionStorage` - a page served old again after its reload stays put. A page someone has typed into is never
+  reloaded: what they typed would be lost. Offline is no old page.
+- `onOldPage({ release, file, by, reloading, why })` is called once a page load either way: show your own "A new
+  version is out - reload" where it doesn't reload (`why`: `off`, `typed`, `again`, `storage`).
+- Fewer such pages: keep the last release's files for a while after a deploy - Vite's and webpack's file names carry
+  a hash, so a new build copied beside the old one never meets it (a CDN that keeps old files does the same) - and
+  tell Errors when a release goes live, so it knows the old pages from the first minute. With Next.js, set
+  `deploymentId` (or `NEXT_DEPLOYMENT_ID`): it then loads a page on the old deployment anew instead of navigating
+  inside it.
 
 ## On a server (Node)
 
