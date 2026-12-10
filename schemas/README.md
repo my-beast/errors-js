@@ -246,11 +246,11 @@ which to retry - and the host does the retrying. Nothing here lets the service s
   `unconfirmed` (resolved, its fix not confirmed by the counts yet), `confirmed`.
 - **The retry** is the host's: `php artisan mybeast:errors-retry <issue>` (mybeast/errors-laravel) reads that list,
   keeps the jobs its failed jobs still hold and hands them to Laravel's own `queue:retry`.
-- **The mark**: when that command puts a job back through `queue:retry` (Laravel's `JobRetryRequested`) - or any
-  `queue:retry`, by hand too, where the host set `MYBEAST_ERRORS_JOBS_EVERY_RETRY=true` (off unless set) -, the SDK
-  writes `mybeast_retried` into the job's payload - the moment, in milliseconds on the host's clock. A retried job keeps
-  its uuid, so this number is what tells one run of it from the next. A job that carries one keeps it when it is put
-  back by hand later, so that run still says how it ended.
+- **The mark**: when `queue:retry` puts a job back - by that command, by hand or from a deploy script: Laravel's
+  `JobRetryRequested` - the SDK writes `mybeast_retried` into the job's payload - the moment, in milliseconds on the
+  host's clock. A host that set `MYBEAST_ERRORS_JOBS_EVERY_RETRY=false` marks only that command's retries. A retried job
+  keeps its uuid, so this number is what tells one run of it from the next. A job that carries one keeps it when it is
+  put back unmarked later, so that run still says how it ended.
 - **The notes** (`POST /v1/job-retries`, `v1/job-retries.schema.json`): `queued` when it was put back - written once
   Laravel's push of it has not thrown -, `worked` when that run ended well (at any try: Laravel says nothing of a job
   that simply works), `failed` when that run ended in the failed jobs again (the queue's own word, so also where no
