@@ -71,3 +71,15 @@ test('host facts are scrubbed through, walked a few levels, and cleaned of what 
 
     assert.deepEqual(out, { who: '[email]', n: 3, ok: true, nested: { deep: { deeper: { deepest: '[…]' } } }, list: ['[email]', 2], big: '5', bad: null });
 });
+
+test('a uuid stays whole, though its digits look like a phone number or an IBAN; what is not an id still goes', () => {
+    // A 0 and seven digits, as 1 random uuid in 430 begins: they read as a phone number.
+    assert.equal(scrubText('Job 09615846-f2c2-49c4-9357-3dafe5f4bcee failed'), 'Job 09615846-f2c2-49c4-9357-3dafe5f4bcee failed');
+    // Two capitals, two digits and eight more at the end of an upper-case one: they read as an IBAN.
+    assert.equal(scrubText('Device 1B4E28BA-2FA1-11D2-883F-AB12CDEF3456 left'), 'Device 1B4E28BA-2FA1-11D2-883F-AB12CDEF3456 left');
+    assert.equal(scrubText('Call 040-1234567 about 09615846-f2c2-49c4-9357-3dafe5f4bcee'), 'Call [phone] about 09615846-f2c2-49c4-9357-3dafe5f4bcee');
+    assert.equal(scrubText('Sent to 09615846-f2c2-49c4-9357-3dafe5f4bcee@example.com'), 'Sent to [email]');
+    assert.equal(scrubText('Authorization: Bearer 09615846-f2c2-49c4-9357-3dafe5f4bcee'), 'Authorization: Bearer [token]');
+    assert.equal(scrubUrl('/files/job:09615846-f2c2-49c4-9357-3dafe5f4bcee'), '/files/job:09615846-f2c2-49c4-9357-3dafe5f4bcee');
+    assert.deepEqual(scrubValue({ job: '09615846-f2c2-49c4-9357-3dafe5f4bcee' }), { job: '09615846-f2c2-49c4-9357-3dafe5f4bcee' });
+});

@@ -278,7 +278,8 @@ a service `MYBEAST_ERRORS_SERVER: api`. On the edge (Next.js's middleware) there
   (`[email]`), a key of a kind My Beast knows as its kind (`[secret:stripe]`, `[secret:jwt]`: before anything else),
   other `sk_` keys, bearer tokens and long secrets (`[token]`), IBANs (`[iban]`), phone numbers
   (`[phone]`), Finnish identity codes (`[hetu]`) and card numbers (`[card]`: 15 to 19 digits that pass Luhn's check)
-  replaced - the same words as the PHP SDK's. The service scrubs again on arrival.
+  replaced - the same words as the PHP SDK's. A UUID stays whole, though its digits may look like a phone number. The
+  service scrubs again on arrival.
 - **Source lines**, 5 before and after each in-app frame, read from disk (at most 25 frames, files over 1 MB skipped,
   each line cut to 200 characters). A frame is in-app when it is under `appRoot` (default `process.cwd()`) and not
   under `node_modules`. No argument of any call is ever in a stack.

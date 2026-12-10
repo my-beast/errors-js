@@ -7,6 +7,8 @@
 // check is a card ([card]). Not 13: a time in milliseconds is 13 digits, and one in ten of those passes the check - an
 // error's message would lose its times.
 //
+// A UUID is an id, nobody's: none of these rules takes a part of one, though its digits may look like a phone number.
+//
 // No `node:` import: the edge entry of the Next.js build uses this file too.
 
 import { markKeys } from '../key-shapes.js';
@@ -47,8 +49,29 @@ const PATTERNS = [
     [/(?<![\w+])(?:\+\d{1,3}[\s-]?\d{1,3}|0\d{1,3})[\s-]?\d{3}[\s-]?\d{3,4}(?!\w)/g, '[phone]'],
 ];
 
+// A UUID anywhere in a text.
+const UUIDS = /(?<![0-9a-f])[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?![0-9a-f])/gi;
+
+/**
+ * One rule applied, but a match wholly inside a UUID stays: a random uuid whose first group is a 0 and seven digits
+ * (1 in 430) read as a phone number. A match that only begins or ends in one - an e-mail made of a uuid, a bearer
+ * token - still goes.
+ */
+function sparingIds(text, pattern, replacement) {
+    const ids = [...text.matchAll(UUIDS)].map((id) => [id.index, id.index + id[0].length]);
+    if (ids.length === 0) return text.replace(pattern, replacement);
+
+    return text.replace(pattern, (found, ...rest) => {
+        // After the groups: where the match begins.
+        const at = rest.find((arg) => typeof arg === 'number');
+        if (ids.some(([start, end]) => at >= start && at + found.length <= end)) return found;
+
+        return typeof replacement === 'function' ? replacement(found, ...rest) : replacement;
+    });
+}
+
 function patterns(text) {
-    return PATTERNS.reduce((out, [pattern, replacement]) => out.replace(pattern, replacement), markKeys(text));
+    return PATTERNS.reduce((out, [pattern, replacement]) => sparingIds(out, pattern, replacement), markKeys(text));
 }
 
 /** Scrubbed text, cut to `max` characters (with an ellipsis). */

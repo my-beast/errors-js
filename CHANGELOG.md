@@ -31,6 +31,11 @@
   `server` option (`worker-3`), else `MYBEAST_ERRORS_SERVER`, else `os.hostname()`; `false` sends none. A person's own
   computer - the `local` or `development` environment, macOS, Windows - sends none by itself: its host name is often
   its owner's. The edge sends only a name it is given; the browser none. README: "On a server (Node)".
+- A UUID stays whole on a server (`@mybeast/errors/node`, `/next`): no rule takes a part of one now. A random one
+  whose first group is a 0 and seven digits (1 in 430) left as `[phone]-f2c2-…`, about one in 2,000 as `[card]`, and
+  an upper-case one whose last group begins with two letters A-F and two digits (1 in 18) as `…-[iban]` - in a
+  message, a step, the context and a path's segment. An e-mail address or a bearer token made of one still goes.
+  Nothing to set.
 
 ## 0.2.1 - 2026-12-08
 
