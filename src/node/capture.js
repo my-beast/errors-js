@@ -38,7 +38,7 @@ function textOf(value) {
 }
 
 /**
- * @param {{environment: string, release?: string|null, tags?: object, appRoot?: string|null, runtime: {node?: string, os?: string, sapi: string}, runtimeTag: string}} config
+ * @param {{environment: string, release?: string|null, server?: string|null, tags?: object, appRoot?: string|null, runtime: {node?: string, os?: string, sapi: string}, runtimeTag: string}} config
  * @param {{now?: () => number, readSource?: ((path: string, line: number) => object|null)|null, warn?: (text: string) => void}} [deps]
  */
 export function createCapture(config, deps = {}) {
@@ -150,6 +150,7 @@ export function createCapture(config, deps = {}) {
             internal: opts.internal === true,
             environment: config.environment,
             release: config.release ?? null,
+            server: config.server ?? null,
             ...(fingerprint ? { fingerprint } : {}),
             context: fit({
                 runtime: config.runtime,

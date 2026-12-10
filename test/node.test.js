@@ -517,14 +517,14 @@ test('the check-in at init: sdk node, its version, what runs it - and no beat, a
     const dir = tempDir();
     mkdirSync(join(dir, 'node_modules', 'next'), { recursive: true });
     writeFileSync(join(dir, 'node_modules', 'next', 'package.json'), JSON.stringify({ name: 'next', version: '15.5.3' }));
-    const { fetch } = setup(t, { appRoot: dir, release: 'r-9', environment: 'staging' });
+    const { fetch } = setup(t, { appRoot: dir, release: 'r-9', environment: 'staging', server: 'web-2' });
     await until(() => fetch.checkins().length === 1);
 
     const [checkin] = fetch.checkins();
     assertCheckin(checkin.json);
     assert.equal(checkin.init.headers.Authorization, `Bearer ${SECRET}`);
     const [major, minor] = process.versions.node.split('.');
-    assert.deepEqual(checkin.json, { environment: 'staging', sdk: 'node', sdk_version: version, release: 'r-9', runtime: `node ${major}.${minor} · next 15.5`, by: 'command' });
+    assert.deepEqual(checkin.json, { environment: 'staging', sdk: 'node', sdk_version: version, release: 'r-9', runtime: `node ${major}.${minor} · next 15.5`, server: 'web-2', by: 'command' });
 });
 
 test('the hourly check-in is the beat: a server that stops sending it has gone quiet', async (t) => {

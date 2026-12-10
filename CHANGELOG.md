@@ -18,6 +18,10 @@
   the host alone, the status and the time; never a path, a query, a body or an IP address. A `fetch` that failed puts
   the host it went to on its error as `call`. The SDK's own calls are left out, a framework's mark on the `fetch` it
   patched stays readable (Next.js does not patch twice), and `http: false` leaves `fetch` alone.
+- **Which server.** A Node process's events and check-ins name the server, pod or container they came from: the
+  `server` option (`worker-3`), else `MYBEAST_ERRORS_SERVER`, else `os.hostname()`; `false` sends none. A person's own
+  computer - the `local` or `development` environment, macOS, Windows - sends none by itself: its host name is often
+  its owner's. The edge sends only a name it is given; the browser none. README: "On a server (Node)".
 
 ## 0.2.1 - 2026-12-08
 

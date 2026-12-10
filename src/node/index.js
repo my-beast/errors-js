@@ -8,11 +8,11 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { instrumentHttp } from '../instrument.js';
 import { createCapture } from './capture.js';
-import { offReporter, resolveConfig, sayOff } from './config.js';
+import { offReporter, resolveConfig, sayOff, serverName } from './config.js';
 import { createSourceReader } from './source.js';
 import { createSpool } from './spool.js';
 import { postCheckin, postEvents } from './transport.js';
@@ -101,10 +101,13 @@ function createReporter(config, options) {
     const spoolPath = options.spoolPath ?? defaultSpoolPath(config.url, config.secret);
     const spool = createSpool(spoolPath, { now, warn });
     const runtime = runtimeLabel(appRoot);
+    // Which server this is: the host's name for it, else the host name - none on a person's own computer (config.js).
+    const server = serverName(options.server ?? process.env.MYBEAST_ERRORS_SERVER, config.environment, { platform: process.platform, hostname });
     const capture = createCapture(
         {
             environment: config.environment,
             release: config.release,
+            server,
             tags: options.tags,
             appRoot,
             runtime: { node: process.versions.node, os: process.platform, sapi: 'node' },
@@ -231,7 +234,7 @@ function createReporter(config, options) {
                 url: config.url,
                 secret: config.secret,
                 fetch: send,
-                checkin: { environment: config.environment, sdk: 'node', sdk_version: sdkVersion(), release: config.release, runtime, by },
+                checkin: { environment: config.environment, sdk: 'node', sdk_version: sdkVersion(), release: config.release, runtime, ...(server ? { server } : {}), by },
             });
         } catch {
             /* the next hour's beat tells; a check-in is no reason to speak */

@@ -164,6 +164,7 @@ const errors = init({
     secret: process.env.MYBEAST_ERRORS_SECRET,    // sk_….… - a server secret, never the browser's public key
     environment: 'production',                    // made one as the PHP SDK does: "EU.prod" is "eu-prod"
     release: process.env.RELEASE ?? null,
+    server: undefined,                            // default: MYBEAST_ERRORS_SERVER, else the host name; none on a laptop (below)
     spoolPath: undefined,                         // default: a folder under os.tmpdir(), named after a hash of the url and the key's public part
     tags: { region: 'eu' },
 });
@@ -217,6 +218,16 @@ one warning - kept, it would hold up every event after it.
 ` · next 15.5` where the app has Next.js), so an environment with no errors can be told from one that cannot send.
 The hourly one is a beat: once Errors has had one, it expects the next, and tells your team when a server goes quiet.
 The one at `init` promises nothing, so a process that lives a minute (a build, a script) raises no alarm when it ends.
+
+**Which server** every event and check-in came from (`server`), so an issue can show its split by server and say
+"Only on worker-3" when one server has nearly all of it while the others did the same work: the `server` option
+(`worker-3`), else `MYBEAST_ERRORS_SERVER`, else the host name; `false` sends none. At most 64 of letters, digits and
+`. _ : -`, anything else becomes `-`. A person's own computer sends none by itself - the `local` or `development`
+environment, macOS, Windows -: its host name is often its owner's ("Janes-MacBook-Pro"). A container is named by its
+id, a new one with each deploy: the issue's page shows the five biggest and "and N more" and compares only servers
+of the same release. A name that stays with the replica reads better: Kubernetes needs nothing (a pod's host name is
+its name), Docker Swarm takes `MYBEAST_ERRORS_SERVER: "{{.Service.Name}}-{{.Task.Slot}}"`, Compose with one container
+a service `MYBEAST_ERRORS_SERVER: api`. On the edge (Next.js's middleware) there is no host name: only a name you give.
 
 **What leaves the server:**
 - **Ids only** for people: `subject` and `account` are sent only when they fit `^[A-Za-z0-9._:-]{1,64}$` - an id, never a
