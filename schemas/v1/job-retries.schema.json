@@ -1,0 +1,60 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "$id": "mybeast-errors:schemas/v1/job-retries.schema.json",
+    "title": "Failed jobs put back on the queue, v1 (server SDKs)",
+    "description": "POST /v1/job-retries with this body (gzip with Content-Encoding: gzip), Authorization: Bearer <server secret>: a note for each failed job a host's `queue:retry` put back on the queue (`queued`, from the process that ran the retry: `php artisan mybeast:errors-retry`, or any `queue:retry` where the host hears every retry, MYBEAST_ERRORS_JOBS_EVERY_RETRY=true), for each such job whose run then worked (`worked`) or ended in the failed jobs again (`failed`) - both from the worker -, and for each job the host's failed jobs hold no more when it looked for it (`gone`, from `php artisan mybeast:errors-retry`). Sent by the SDK's flush or by that command, never from inside a job. Answered 202 {\"accepted\": n, \"unknown\": n, \"refused\": [{\"uuid\": <the job's uuid>, \"reason\": <words>}]}: `unknown` counts the notes of jobs the service never heard failing in that environment, taken and dropped; a refused note never fits and is not sent again. Not an error event: never counted against the month, never an issue of its own. A retried job keeps its uuid, so a retry is named by when it was asked for: the SDK writes that moment into the job's payload as `mybeast_retried` (milliseconds since the epoch on the host's clock), sends it in these notes as `retried`, and puts it on the events of the tries that fail in that run (an event's context.job.retried) - the service puts them together by that number alone, in whatever order they come. A run that fails again says so twice where its error was reported - the event of its last try, and the `failed` note - and by the note alone where the queue failed it with no error told (a timeout, a job failed by hand). A service from before this door answers 404, and the SDK drops the notes.",
+    "type": "object",
+    "required": [
+        "retries"
+    ],
+    "additionalProperties": false,
+    "properties": {
+        "retries": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "items": {
+                "type": "object",
+                "required": [
+                    "uuid",
+                    "what",
+                    "at",
+                    "environment"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "uuid": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9._:-]{8,64}$",
+                        "description": "The job's uuid, as its payload carries it: the same through every try and a queue:retry."
+                    },
+                    "what": {
+                        "type": "string",
+                        "enum": [
+                            "queued",
+                            "worked",
+                            "failed",
+                            "gone"
+                        ],
+                        "description": "queued: queue:retry put it back on the queue. worked: the run that retry started ended well. failed: that run ended in the failed jobs again. gone: the host looked for it in its failed jobs and it was not there (pruned, forgotten, flushed)."
+                    },
+                    "retried": {
+                        "type": "integer",
+                        "minimum": 1577836800000,
+                        "description": "Which retry: when it was asked for, in milliseconds since the epoch on the host's clock - the payload's `mybeast_retried`. Needed with queued, worked and failed; a gone note has none."
+                    },
+                    "at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When this happened - the retry, the end of the run, the look into the failed jobs -, ISO 8601 in UTC. Older than two days: refused."
+                    },
+                    "environment": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9_-]{1,32}$",
+                        "description": "Where the app that says it runs. A note is about that environment's jobs alone: one about a job heard failing in another environment is dropped as unknown."
+                    }
+                }
+            }
+        }
+    }
+}

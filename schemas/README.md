@@ -17,6 +17,7 @@ SDKs. Paths are below `MYBEAST_ERRORS_URL` (`…/errors`).
 | `v1/checkin.schema.json` | A host saying it can reach the service (`POST /v1/checkins`): its scheduler's hourly beat, or - `by` - the end of a request, a job or a command on a host with no scheduler |
 | `v1/task-report.schema.json` | What a host's scheduler ran, and what its schedule holds (`POST /v1/tasks`, up to 200 runs, gzip) |
 | `v1/job-recoveries.schema.json` | Queued jobs that failed a try and worked on a later one (`POST /v1/jobs`, up to 200 notes, gzip): never counted against the month; a failed try's own event says how it ended (`context.job.ended`, `retry_in`) |
+| `v1/job-retries.schema.json` | Failed jobs `queue:retry` put back on the queue, how the run of each ended (worked, or in the failed jobs again), and the ones the host's failed jobs hold no more (`POST /v1/job-retries`, up to 200 notes, gzip): never counted against the month; "Failed jobs put back on the queue", below |
 | `v1/counts.schema.json` | Exact counts of what a host served and ran, minute by minute: requests by route pattern and status, queued jobs' attempts by class (`POST /v1/counts`, a minute of a server a batch, up to 5,000 entries, gzip) |
 | `v1/tag-counts.schema.json` | The same requests and job attempts by the values of the tags an app compares (`POST /v1/tag-counts`, a minute of a server a batch, up to 5,000 entries, gzip): what an issue's failing events are held against |
 | `v1/webhook.schema.json` | What the service asks a host to do (`issue.notify`), and how it is signed |
@@ -229,3 +230,36 @@ any app, a Node one first.
   its stack goes through first ("guzzlehttp/guzzle 7.9.2 → 7.10.0 is in this stack"), then the major steps; the same
   in the tools' issue (`packages`, and its text). The releases list has a column of them, and each release a page of
   its changes.
+
+## Failed jobs put back on the queue
+
+A job that failed for good sits in the host's failed jobs until someone runs `queue:retry`. Errors knows which jobs
+failed for good with which issue (the events of their tries, `context.job`), so once the issue is fixed it can say
+which to retry - and the host does the retrying. Nothing here lets the service start one.
+
+- **The read**: `GET /api/v1/issues/{issue}/jobs` with the server secret (or an agent key), `?after=&limit=&gone=`.
+  `{"issue": {id, status, environment, title, url}, "failed_jobs": {total, waiting, gone, retried, worked,
+  failed_again, unheard, state, advice, command, words} | null, "jobs": [{uuid, name, failed_at, try, max_tries,
+  release, gone}], "next"}`: the jobs left to retry by their uuid, the first heard of first, 200 a call unless `limit`
+  says (500 at most), `next` the `after` of the following call. `gone=1` lists the ones a host said its failed jobs
+  hold no more as well. `failed_jobs.advice` follows the issue: `fix-first` (open or ignored), `resolved`,
+  `unconfirmed` (resolved, its fix not confirmed by the counts yet), `confirmed`.
+- **The retry** is the host's: `php artisan mybeast:errors-retry <issue>` (mybeast/errors-laravel) reads that list,
+  keeps the jobs its failed jobs still hold and hands them to Laravel's own `queue:retry`.
+- **The mark**: when that command puts a job back through `queue:retry` (Laravel's `JobRetryRequested`) - or any
+  `queue:retry`, by hand too, where the host set `MYBEAST_ERRORS_JOBS_EVERY_RETRY=true` (off unless set) -, the SDK
+  writes `mybeast_retried` into the job's payload - the moment, in milliseconds on the host's clock. A retried job keeps
+  its uuid, so this number is what tells one run of it from the next. A job that carries one keeps it when it is put
+  back by hand later, so that run still says how it ended.
+- **The notes** (`POST /v1/job-retries`, `v1/job-retries.schema.json`): `queued` when it was put back - written once
+  Laravel's push of it has not thrown -, `worked` when that run ended well (at any try: Laravel says nothing of a job
+  that simply works), `failed` when that run ended in the failed jobs again (the queue's own word, so also where no
+  error was reported: a timeout, a job failed by hand), `gone` when the host looked for a job and its failed jobs
+  held it no more. The events of the tries that fail in that run carry the number as `context.job.retried`: they say
+  which issue it failed again with.
+- Put together by `uuid` and that number alone, whatever order they come in; a note of an older retry than the one
+  known changes nothing. A note about a job the service never heard failing in that environment is dropped
+  (`unknown`). `gone` counts only while it is later than the job's last failure, and is forgotten when the job is
+  put back or runs after it.
+- **Where a job that failed again waits**: with the issue it failed again with; where the run told no error at all,
+  with every issue it failed with before.
