@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **What the browser reports by itself**, as numbers: with `browserReports: true` (off unless asked; a list picks
+  among `policy`, `deprecation`, `intervention`) the page counts what its content security policy blocked, the APIs
+  the browser will remove and what it refused to do, and posts the counts - never an event, never an issue, never
+  against the month. Chrome and Edge also hand over what happened before the SDK ran. What leaves the page is a
+  directive and the blocked address's origin, the browser's id and words, and the page's path with its ids starred;
+  never a query string, a script sample or a line. Whose code asked is the browser's word; where a call crossed this
+  SDK's own `fetch` or `XMLHttpRequest` wrapper the browser names the wrapper, and nothing is said. The config's
+  `browser_reports` asks for it from the server. It takes a service that knows `/v1/browser-reports` (an older one
+  answers 404, and the page goes on). README: "What the browser reports by itself".
 - A key in an error leaves as its kind, `[secret:stripe]`, never the key: Stripe, AWS, GitHub, Slack, OpenAI,
   Anthropic, Google, Telegram and Paddle keys, a private key, a JWT and My Beast's own. The page marks them itself
   now, in the message, the stack, the causes, the steps, the component stack and the tags; on a server, before any

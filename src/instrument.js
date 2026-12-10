@@ -57,6 +57,25 @@ export function ownFramesOut(stack) {
         .join('\n');
 }
 
+// The same frame is what a browser names when a call that crosses a wrapper makes it report something by itself - a
+// connection its policy blocked, a deprecated way of calling: the file it gives as the place of the code is this
+// one, whoever called. So what counts those reports (browser-reports.js) asks which file that is.
+const FRAME_FILE = /([a-z][a-z0-9+.-]*:\/\/[^\s()]+?):\d+(?::\d+)?\)?$/i;
+
+/** The address of the file these wrappers are in, as this engine prints it in a stack; null where it prints none. */
+export function wrapperFile() {
+    try {
+        for (const line of String(new Error().stack ?? '').split('\n')) {
+            const found = line.trim().match(FRAME_FILE);
+            if (found) return found[1];
+        }
+    } catch {
+        /* an engine with no stack */
+    }
+
+    return null;
+}
+
 function mark(wrapper, alias) {
     wrapper[WRAPPED] = true;
     try {

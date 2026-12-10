@@ -149,5 +149,7 @@ function normalize(config) {
         release: typeof config.release === 'string' ? config.release.slice(0, 64) : null,
         // Only a path on the page's own origin: the person's session cookie goes with it, so never anywhere else.
         tokenUrl: typeof config.token_url === 'string' && /^\/(?![\/\\])/.test(config.token_url) ? config.token_url : null,
+        // The host's server asked for the browser's own reports (browser-reports.js): off unless it says true.
+        browserReports: config.browser_reports === true,
     };
 }

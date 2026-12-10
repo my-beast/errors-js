@@ -1,0 +1,48 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "$id": "mybeast-errors:schemas/v1/relayed-browser-reports.schema.json",
+    "title": "Pages' browser reports passed on by their host, v1",
+    "description": "POST /v1/relayed/browser-reports with the server secret, gzip when it says so: the posts the host's own address received from its pages (browser-reports.schema.json) and passes on, each as it came. The secret vouches for the time and the environment; the service reads nothing from the request itself, and the host passes on nothing of the visitor - no address, no user agent, no person. Never counted against the month. Answered 202 {\"accepted\": n, \"duplicates\": n, \"refused\": [{\"id\", \"reason\"}]}, each post on its own: one whose id was taken before is a duplicate, a refused one never fits and is not sent again.",
+    "type": "object",
+    "required": [
+        "posts"
+    ],
+    "additionalProperties": false,
+    "properties": {
+        "posts": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+                "type": "object",
+                "required": [
+                    "post",
+                    "received_at",
+                    "environment"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "post": {
+                        "description": "The page's post as it came (browser-reports.schema.json), with an id: the host gives it one when the page sent none, so a post sent on twice is counted once. Its `env` is not read.",
+                        "allOf": [
+                            {
+                                "$ref": "browser-reports.schema.json"
+                            }
+                        ],
+                        "required": [
+                            "id"
+                        ]
+                    },
+                    "received_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the host received it, ISO 8601 with an offset: the hour its numbers are kept in. Ahead of the service's clock, it is placed at now; older than a week, the post is refused."
+                    },
+                    "environment": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9_-]{1,32}$"
+                    }
+                }
+            }
+        }
+    }
+}

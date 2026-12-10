@@ -52,6 +52,7 @@ const errors = createErrorReporter(client, {
     maxReports: 10,                                   // at most this many reports in any 5 minutes
     reloadOldPages: false,                            // a page still on a removed release reloads itself once (below)
     onOldPage: ({ reloading }) => {},                 // e.g. your own "A new version is out" when it doesn't
+    browserReports: false,                            // counts what the browser reports by itself (below)
 });
 errors.install();                                     // once, before the app renders
 
@@ -150,6 +151,44 @@ page of a release a deploy replaced into one issue, which tells nobody and resol
   tell Errors when a release goes live, so it knows the old pages from the first minute. With Next.js, set
   `deploymentId` (or `NEXT_DEPLOYMENT_ID`): it then loads a page on the old deployment anew instead of navigating
   inside it.
+
+### What the browser reports by itself
+
+A browser tells a page things no `try`/`catch` sees: a script, a style or an image your content security policy
+blocked; an API it will remove (a deprecation); something it refused to do (an intervention). With
+`browserReports: true` the page counts them and posts the numbers. Errors keeps them as numbers on a page of their
+own, "Browser reports" - how often, on how many pages, since which release - never as events or issues, and never
+against your month's events. Off unless you ask: with it off nothing listens and nothing is sent.
+
+```js
+createErrorReporter(client, { browserReports: true });                    // all three
+createErrorReporter(client, { browserReports: ['policy', 'deprecation'] }); // or only some
+```
+
+With mybeast/errors-laravel, `MYBEAST_ERRORS_BROWSER_REPORTS=true` on the server asks for it in the config the page
+gets (`browser_reports`), and the page's own option, when you give one, has the last word.
+
+- **What leaves the page**: for a policy violation the directive as the browser names it (`script-src-elem`), what was
+  blocked - never more than its origin: `self`, `https://cdn.example.com`, a scheme alone (`data:`), or the browser's
+  word (`inline`, `eval`) - and where the code that asked for it is, the same way. For a deprecation or an
+  intervention the browser's id and words; an address in the words is cut to its origin, and a page of a browser's or
+  a standard's own documentation keeps its path. The document goes as its path, an id in it as `*` (`/orders/*`),
+  with the page's `release`.
+- **Never**: a query string, a script sample, the policy's text, a referrer, a line or a column, anything of the
+  person.
+- **Also what happened before the SDK ran.** Chrome and Edge hand over every report of the page, so an inline
+  script blocked while the page was still loading is counted though your bundle loads last. Other browsers tell only
+  of policy violations, and only from the moment the SDK listens: load it early if those matter to you.
+- **Folded in the page**: a post holds each kind of report once, with how many times. The first goes two seconds
+  after the first report, later ones ever further apart, the last as the page is left.
+- **Extensions**: what a browser extension put into the page arrives too and is told by its scheme
+  (`chrome-extension:`); Errors' built-in filter "Browser extensions" keeps it out unless you switch that off.
+- **Whose code it was** is the browser's word, and one case has none: this SDK wraps `fetch` and `XMLHttpRequest`
+  (`http`, on unless you switch it off), so for a connection your policy blocked, and for a deprecation or an
+  intervention of those two, the browser names the wrapper's file whoever called. That file is then sent as nothing,
+  and Errors says the browser didn't say.
+- Your policy needs nothing new: no `report-uri`, no `report-to`. If it sets `connect-src`, it already allows the
+  address the SDK sends errors to, and these go to the same one.
 
 ## On a server (Node)
 

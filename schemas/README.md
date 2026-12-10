@@ -20,6 +20,8 @@ SDKs. Paths are below `MYBEAST_ERRORS_URL` (`…/errors`).
 | `v1/job-retries.schema.json` | Failed jobs `queue:retry` put back on the queue, how the run of each ended (worked, or in the failed jobs again), and the ones the host's failed jobs hold no more (`POST /v1/job-retries`, up to 200 notes, gzip): never counted against the month; "Failed jobs put back on the queue", below |
 | `v1/counts.schema.json` | Exact counts of what a host served and ran, minute by minute: requests by route pattern and status, queued jobs' attempts by class (`POST /v1/counts`, a minute of a server a batch, up to 5,000 entries, gzip) |
 | `v1/tag-counts.schema.json` | The same requests and job attempts by the values of the tags an app compares (`POST /v1/tag-counts`, a minute of a server a batch, up to 5,000 entries, gzip): what an issue's failing events are held against |
+| `v1/browser-reports.schema.json` | What a browser reported by itself, counted in the page: what its content security policy blocked, deprecations, interventions (`POST /v1/browser-reports?key=…&t=…`, text/plain, up to 50 kinds a post) |
+| `v1/relayed-browser-reports.schema.json` | Those posts, received by the host itself and passed on (`POST /v1/relayed/browser-reports`, batches of up to 100, gzip) |
 | `v1/webhook.schema.json` | What the service asks a host to do (`issue.notify`), and how it is signed |
 | `v1/release.schema.json` | A release went live in an environment, and the packages its lock files name (`POST /api/v1/releases`) |
 
@@ -263,3 +265,46 @@ which to retry - and the host does the retrying. Nothing here lets the service s
   put back or runs after it.
 - **Where a job that failed again waits**: with the issue it failed again with; where the run told no error at all,
   with every issue it failed with before.
+
+## What a browser reports by itself
+
+A browser tells a page what no try/catch sees: a script, a style or an image its content security policy blocked, an
+API the browser will remove (a deprecation), something it refused to do (an intervention). A page whose SDK is told to
+(`browserReports`, off unless asked) counts them and posts the numbers - `POST /v1/browser-reports?key=…&t=…`
+(`v1/browser-reports.schema.json`), the request a page's error is: text/plain, the public key, the token when there is
+one, from an origin the project lists. A host that receives its pages' errors itself receives these too and passes
+them on, as they came, with the server secret: `POST /v1/relayed/browser-reports`
+(`v1/relayed-browser-reports.schema.json`).
+
+- **Numbers, never events.** Nothing here is an event or an issue, and nothing is counted against the month. Kept by
+  environment, release and hour for as long as the project keeps events.
+- **A post is one page's.** `page` is the document's path - never its origin or its query, an id in it as `*` - and
+  each entry of `reports` is one kind of report with how many times since the page's last post. A page sends a post
+  once, and the service keeps no id of it; a host that passes posts on may send one again after a failure, so there
+  a post's `id` taken before is counted once (a page whose browser makes no ids sends none, and its host gives it
+  one).
+- **A policy violation** is the directive as the browser names it (`script-src-elem`) and what was blocked, never more
+  than its origin: `self`, `https://cdn.example.com`, a scheme alone (`data:`, `chrome-extension:`), or the browser's
+  word for what has no address (`inline`, `eval`). `report_only` says the policy only reports.
+- **A deprecation or an intervention** is the browser's own id and words; an address in the words is cut to its
+  origin, but a page of a browser's or a standard's documentation keeps its path. A deprecation may say when the
+  browser expects to remove it (`removal`).
+- **`source`** is where the code that did it is, never more than its origin: `self` (the page or its own script),
+  another site's origin, a scheme alone, or null when the browser names none. With what was blocked it tells a policy
+  that blocks the app's own asset from something a browser extension or other software put into the page. Null too
+  when the browser could only name the SDK itself: a call that crosses the SDK's wrapper of `fetch` or
+  `XMLHttpRequest` is, to the browser, the wrapper's - so for a connection the policy blocked, and for a deprecation
+  or an intervention of those two, the wrapper's file is sent as no source.
+- **Never sent**: a query string, a script sample, a referrer, the policy's own text, a line or a column, a user
+  agent, anything of the person. The service reads the token for the environment alone.
+- **An extension's** - the blocked address or the source is an extension's scheme - is dropped while the project's
+  built-in filter "Browser extensions" is on (it is, unless the project switched it off), and counted for the day
+  in a number of its own, beside the errors that filter drops.
+- A project holds so many kinds of report (`errors.browser_reports.max_keys`, 500), so many pages for each
+  (`max_pages`, 200) and so many rows of numbers an hour (`max_rows_per_hour`, 2,000: a kind, a release and a source
+  each): one more is not kept, the rest are, and the rows there are go on growing. A passed-on post received more
+  than 7 days ago is refused as `too-old`; one ahead of the service's clock is placed at now.
+- A page is answered 202 with no body, whatever was kept; a host 202 `{"accepted", "duplicates", "refused": [{"id",
+  "reason"}]}`. What does not read as the schema is answered 400, a body over 64 KiB 413, an origin or a key the
+  project does not list 403 - and nothing of it is kept. The page's door has a cap of its own, a minute an address
+  and a minute a key (429 past it), apart from the one its errors have.

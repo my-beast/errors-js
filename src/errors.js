@@ -19,8 +19,12 @@
 //
 // A page still on an old release that can't load a file of its own code is told once a page load, as an old page
 // (oldpage.js), and with `reloadOldPages` reloads once.
+//
+// With `browserReports` the page also counts what the browser reports by itself - what its content security policy
+// blocked, deprecations, interventions - and posts the numbers (browser-reports.js). Off unless asked.
 
-import { instrumentConsole, instrumentHttp, ownFramesOut } from './instrument.js';
+import { browserReports } from './browser-reports.js';
+import { instrumentConsole, instrumentHttp, ownFramesOut, wrapperFile } from './instrument.js';
 import { markKeys } from './key-shapes.js';
 import { oldPageOf, oldPages } from './oldpage.js';
 import { cleanAddresses, isAmong, saidOwn } from './own.js';
@@ -128,6 +132,7 @@ function cleanData(data) {
  *   currentPage?: () => (string|null), currentRecording?: () => ({id: string, startedAt: number}|null),
  *   maskLabel?: (label: string, element: Element) => string, onReported?: (detail: object) => void,
  *   reloadOldPages?: boolean, onOldPage?: (info: object) => void,
+ *   browserReports?: boolean|Array<'policy'|'deprecation'|'intervention'>,
  * }} options
  */
 export function createErrorReporter(client, options = {}) {
@@ -150,6 +155,18 @@ export function createErrorReporter(client, options = {}) {
         release: options.release ?? client?.release ?? null,
         reload: options.reloadOldPages === true,
         onOldPage: options.onOldPage,
+    });
+    // What the browser reports by itself, as numbers: only when the host asks (its own option, else the server's word).
+    const reports = browserReports({
+        win,
+        client,
+        send,
+        release: options.release ?? client?.release ?? null,
+        wanted: options.browserReports ?? client?.browserReports ?? false,
+        // While the page's calls are wrapped, the browser names the wrapper's file for what such a call makes it report.
+        wrapperFile: options.http !== false ? wrapperFile() : null,
+        setTimeout: options.setTimeout,
+        clearTimeout: options.clearTimeout,
     });
 
     function crumb(category, message, data = undefined, max = 200) {
@@ -340,6 +357,7 @@ export function createErrorReporter(client, options = {}) {
         win.document?.addEventListener('click', onClick, true);
 
         const undo = [old.listen()];
+        undo.push(reports.listen());
         if (options.http !== false) {
             undo.push(
                 instrumentHttp(win, {

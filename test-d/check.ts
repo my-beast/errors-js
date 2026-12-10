@@ -21,6 +21,7 @@ const errors = createErrorReporter(client, {
     now: () => Date.now(),
     reloadOldPages: true,
     onOldPage: ({ reloading, why, file }) => (reloading ? undefined : why === 'typed' && file !== null ? file.length : undefined),
+    browserReports: ['policy', 'deprecation'],
 });
 errors.install();
 createRoot(document.body, errors.reactRootOptions({ onUncaught: () => undefined }));
@@ -46,3 +47,11 @@ errors.captureMessage('x', { level: 'loud' });
 errors.setTag('x', { nested: 1 });
 // @ts-expect-error a call is left out by its address, never by a pattern
 createErrorReporter(client, { ignoreCalls: [/token/] });
+
+// The browser's own reports: all three kinds, or a list of them; the config may ask too.
+createErrorReporter(client, { browserReports: true });
+const asked: boolean = client?.browserReports ?? false;
+void asked;
+void ({ ...config, browser_reports: true } satisfies ErrorsConfig);
+// @ts-expect-error a kind is one of the three
+createErrorReporter(client, { browserReports: ['crash'] });

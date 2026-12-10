@@ -1,0 +1,159 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "$id": "mybeast-errors:schemas/v1/browser-reports.schema.json",
+    "title": "What a browser reported by itself, v1 (a page)",
+    "description": "What no try/catch sees, counted in the page and sent as numbers: POST /v1/browser-reports?key=<public key>&t=<client token>, body text/plain JSON (a CORS-simple request, so it survives fetch keepalive), from an origin the project lists. A resource the page's content security policy blocked, an API the browser says it will remove (a deprecation), something the browser refused to do (an intervention). One post is one page's: its repeats are folded into `count`. Off until the page's SDK is told to (`browserReports`). Never an event, never an issue, never counted against the month. Nothing here names a person: no address beyond an origin, no query string, no script sample, no user agent, and a page goes as its path with its ids starred. Answered 202 with no body. A page sends a post once; a host that receives it and passes it on is counted once by its `id` (relayed-browser-reports.schema.json).",
+    "type": "object",
+    "required": [
+        "page",
+        "reports"
+    ],
+    "additionalProperties": false,
+    "properties": {
+        "id": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+            "description": "The post, given by the page. The service keeps no id of a page's own post; a host that passes the post on is counted once by it. A page whose browser makes no ids sends none, and its host gives it one."
+        },
+        "release": {
+            "type": [
+                "string",
+                "null"
+            ],
+            "maxLength": 64,
+            "description": "The page's release: the numbers are kept by release, so one that brings a report, or far more of one, is marked."
+        },
+        "env": {
+            "type": [
+                "string",
+                "null"
+            ],
+            "pattern": "^[a-z0-9_-]{1,32}$",
+            "description": "Read only without a token, as a page's error."
+        },
+        "page": {
+            "type": "string",
+            "pattern": "^/[^?#]*$",
+            "maxLength": 200,
+            "description": "The document's path: no origin, no query, no fragment, and a part that is an id (digits, a UUID, a ULID, a long hex or mixed token, an e-mail address) as `*` - \"/orders/*/items\"."
+        },
+        "reports": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+                "type": "object",
+                "required": [
+                    "kind",
+                    "name",
+                    "count"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "policy",
+                            "deprecation",
+                            "intervention"
+                        ]
+                    },
+                    "name": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,99}$",
+                        "description": "A policy violation: the directive that blocked it, as the browser names it (\"script-src-elem\", \"img-src\"). A deprecation or an intervention: the browser's own id for it (\"XMLHttpRequestSynchronousInNonWorkerOutsideBeforeUnload\")."
+                    },
+                    "blocked": {
+                        "type": "string",
+                        "maxLength": 300,
+                        "pattern": "^(self|inline|eval|wasm-eval|trusted-types-policy|trusted-types-sink|unknown|(https?|wss?)://(\\[[0-9a-f:.]{2,45}\\]|[a-z0-9._-]{1,253})(:[0-9]{1,5})?|[a-z][a-z0-9+.-]{0,31}:)$",
+                        "description": "A policy violation only: what was blocked, never more than its origin. `self` for an address of the page's own origin; another origin (\"https://cdn.example.com\"); a scheme alone for anything that is no http(s) or ws(s) address (\"data:\", \"blob:\", \"chrome-extension:\"); or the browser's word for what has no address (\"inline\", \"eval\")."
+                    },
+                    "report_only": {
+                        "type": "boolean",
+                        "description": "A policy violation only: true when the policy only reports (Content-Security-Policy-Report-Only) and nothing was blocked."
+                    },
+                    "words": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500,
+                        "description": "A deprecation or an intervention only: the browser's own words for it. An address in them is cut to its origin - but a page of a browser's or a standard's own documentation, which keeps its path - and never has a query."
+                    },
+                    "removal": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                        "description": "A deprecation only: the day the browser says it expects to remove it, when it says one."
+                    },
+                    "source": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 300,
+                        "pattern": "^(self|(https?|wss?)://(\\[[0-9a-f:.]{2,45}\\]|[a-z0-9._-]{1,253})(:[0-9]{1,5})?|[a-z][a-z0-9+.-]{0,31}:)$",
+                        "description": "Where the code that did it is, never more than its origin: `self` for the page itself or a script of its own origin, another origin for another site's script, a scheme alone otherwise (\"chrome-extension:\": an extension's script in the page). Null when the browser names none - what the page's own markup asks for, on Chrome - and when it could only name the SDK's own wrapper of fetch or XMLHttpRequest, which every call through it crosses (a blocked connection, a deprecation or an intervention of those two)."
+                    },
+                    "count": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 100000,
+                        "description": "How many times since the page's last post."
+                    }
+                },
+                "if": {
+                    "properties": {
+                        "kind": {
+                            "const": "policy"
+                        }
+                    }
+                },
+                "then": {
+                    "required": [
+                        "blocked"
+                    ],
+                    "properties": {
+                        "name": {
+                            "pattern": "^[a-z][a-z0-9-]{1,63}$"
+                        }
+                    },
+                    "not": {
+                        "anyOf": [
+                            {
+                                "required": [
+                                    "words"
+                                ]
+                            },
+                            {
+                                "required": [
+                                    "removal"
+                                ]
+                            }
+                        ]
+                    }
+                },
+                "else": {
+                    "required": [
+                        "words"
+                    ],
+                    "not": {
+                        "anyOf": [
+                            {
+                                "required": [
+                                    "blocked"
+                                ]
+                            },
+                            {
+                                "required": [
+                                    "report_only"
+                                ]
+                            }
+                        ]
+                    }
+                }
+            }
+        }
+    }
+}

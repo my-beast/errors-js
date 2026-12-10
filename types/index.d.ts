@@ -9,6 +9,8 @@ export interface ErrorsConfig {
     token?: string | null;
     /** A path on the page's own origin that answers `{ token }`, or 204 when nobody is signed in. */
     token_url?: string | null;
+    /** The host's server asks the page to count what the browser reports by itself (`browserReports`). Default false. */
+    browser_reports?: boolean;
 }
 
 export interface InitOptions {
@@ -37,6 +39,8 @@ export interface ErrorsClient {
     /** Asks for a fresh token now (once at a time); never throws. */
     renew(): Promise<void>;
     stop(): void;
+    /** What the config's `browser_reports` said: the reporter's `browserReports` when the page gives none. */
+    browserReports: boolean;
 }
 
 /** The client, or null when anything in the config is malformed: the page goes on without it. */
@@ -98,7 +102,21 @@ export interface ErrorReporterOptions {
     reloadOldPages?: boolean;
     /** Called once a page load when the page can't load a file of its own code: show your own "A new version is out" there. */
     onOldPage?: (page: OldPage) => void;
+    /**
+     * Counts what the browser reports by itself and posts the numbers - never an event, never an issue, never against the month:
+     * what the page's content security policy blocked (`policy`), APIs the browser will remove (`deprecation`), what it refused
+     * to do (`intervention`). `true` is all three; a list names them. What leaves the page: a directive and the blocked
+     * address's origin, the browser's id and words, the page's path with its ids starred - never a query string, a script
+     * sample, a line or a column. Default: the config's `browser_reports`, else false - and with it off nothing listens.
+     */
+    browserReports?: boolean | BrowserReportKind[];
+    /** The timers the posts of `browserReports` wait on (for tests). Default: the page's own. */
+    setTimeout?: (callback: () => void, ms: number) => unknown;
+    clearTimeout?: (id: unknown) => void;
 }
+
+/** A kind of report a browser makes by itself. */
+export type BrowserReportKind = 'policy' | 'deprecation' | 'intervention';
 
 /** A page that couldn't load a file of its own code, most often one still on a release a deploy removed the files of. */
 export interface OldPage {
