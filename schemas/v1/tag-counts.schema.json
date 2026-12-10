@@ -1,0 +1,126 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "$id": "mybeast-errors:schemas/v1/tag-counts.schema.json",
+    "title": "Counts by tag, v1 (server SDKs)",
+    "description": "What a host served and ran, by the values of the tags its app compares (the SDK's config `compare`), minute by minute: POST /v1/tag-counts with this body (gzip with Content-Encoding: gzip), Authorization: Bearer <server secret>. The baseline an issue's failing events are held against: \"plan: free in 98 % of failures, 60 % of requests\". Each request and each job attempt is counted once under each compared tag: by the tag's value as it stood when the work ended, as not set, or as dropped by a rule - a value shaped like an e-mail, a key or an id, one a scrubber marked, one over 64 characters, and what came past the values a tag keeps apart are counted with no value at all (fixtures/tag-values.json holds the rules and their examples; the service applies them again to what arrives). Sent by the SDK's minutely flush, off the request's path, only by an app that names a tag. Never counted against the month, and not a sign of life. Answered 202 {\"accepted\": n, \"duplicates\": n, \"refused\": [{\"name\": <route or class>, \"tag\": <tag>, \"reason\": <words>}]}: a batch whose id was taken before is all duplicates; a refused entry never fits and is not sent again. The service keeps them by environment, route, tag, value and hour.",
+    "type": "object",
+    "required": [
+        "id",
+        "environment",
+        "counts"
+    ],
+    "additionalProperties": false,
+    "properties": {
+        "id": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+            "description": "The batch, given when the SDK summed it: sent again (an answer that never came), it is not counted twice."
+        },
+        "environment": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,32}$"
+        },
+        "counts": {
+            "type": "array",
+            "maxItems": 5000,
+            "items": {
+                "type": "object",
+                "required": [
+                    "minute",
+                    "kind",
+                    "name",
+                    "tag",
+                    "value",
+                    "count"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "minute": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "The minute they ended in (UTC, seconds 00). Older than 7 days, or than the project keeps events: refused; ahead of the service's clock: placed at now."
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "request",
+                            "job"
+                        ]
+                    },
+                    "name": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 255,
+                        "description": "What ran, named as in counts.schema.json: a request's route (\"POST /orders\", \"LIVEWIRE admin.orders-table\"), null for the requests no route answered; a job's class."
+                    },
+                    "tag": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_.-]{0,31}$",
+                        "description": "The compared tag's name, as the app sets it with Errors::tag(). Never one of the SDK's own tags."
+                    },
+                    "value": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "description": "The tag's value when the work ended. Null: the tag was not set - or, with `dropped`, it was and is not counted under itself."
+                    },
+                    "dropped": {
+                        "type": "string",
+                        "enum": [
+                            "cap",
+                            "email",
+                            "key",
+                            "id",
+                            "scrubbed",
+                            "long"
+                        ],
+                        "description": "Why these are counted with no value: cap (past the values of a tag kept apart in a minute), email (an e-mail's shape, or the scrubber's [email]), key (a key's shape, [secret:...], [token]), id (a UUID, a ULID, 16 or more hex characters, 5 or more digits in a row, 20 or more letters and digits holding both, [id], [n]), scrubbed (any other marker a scrubber left), long (over 64 characters, or more than one line). Only with a null value."
+                    },
+                    "count": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 10000000
+                    }
+                },
+                "allOf": [
+                    {
+                        "if": {
+                            "properties": {
+                                "kind": {
+                                    "const": "job"
+                                }
+                            }
+                        },
+                        "then": {
+                            "properties": {
+                                "name": {
+                                    "type": "string",
+                                    "minLength": 1
+                                }
+                            }
+                        }
+                    },
+                    {
+                        "if": {
+                            "required": [
+                                "dropped"
+                            ]
+                        },
+                        "then": {
+                            "properties": {
+                                "value": {
+                                    "type": "null"
+                                }
+                            }
+                        }
+                    }
+                ]
+            }
+        }
+    }
+}

@@ -18,6 +18,7 @@ SDKs. Paths are below `MYBEAST_ERRORS_URL` (`…/errors`).
 | `v1/task-report.schema.json` | What a host's scheduler ran, and what its schedule holds (`POST /v1/tasks`, up to 200 runs, gzip) |
 | `v1/job-recoveries.schema.json` | Queued jobs that failed a try and worked on a later one (`POST /v1/jobs`, up to 200 notes, gzip): never counted against the month; a failed try's own event says how it ended (`context.job.ended`, `retry_in`) |
 | `v1/counts.schema.json` | Exact counts of what a host served and ran, minute by minute: requests by route pattern and status, queued jobs' attempts by class (`POST /v1/counts`, a minute of a server a batch, up to 5,000 entries, gzip) |
+| `v1/tag-counts.schema.json` | The same requests and job attempts by the values of the tags an app compares (`POST /v1/tag-counts`, a minute of a server a batch, up to 5,000 entries, gzip): what an issue's failing events are held against |
 | `v1/webhook.schema.json` | What the service asks a host to do (`issue.notify`), and how it is signed |
 | `v1/release.schema.json` | A release went live in an environment, and the packages its lock files name (`POST /api/v1/releases`) |
 
@@ -119,6 +120,40 @@ from its minutely flush.
   the service's clock: placed at now.
 - Answered 202 `{"accepted", "duplicates", "refused": [{"name", "reason"}]}`; a refused entry never fits and is not
   sent again.
+
+## Counts by tag
+
+`POST /v1/tag-counts`, with the server secret, `{"id", "environment", "counts": [...]}`, gzip when it says so
+(`v1/tag-counts.schema.json`). An app names the tags worth comparing in the SDK's config
+(`MYBEAST_ERRORS_COMPARE=plan,locale`, up to 5, none by default); mybeast/errors-laravel then counts each request and
+each queued job's attempt once under each of them, beside the exact counts and by their path. An app that names none
+sends nothing here.
+
+- An entry is a minute (UTC), a kind (`request`, `job`), a name as in the exact counts, a tag, and how many - by the
+  tag's `value` as it stood when the work ended, by `null` for a tag that was not set, or by `null` and `dropped`:
+  the rule that keeps a value from being counted under itself.
+- The rules, the same in the SDK and here (`v1/fixtures/tag-values.json` holds their examples and every suite gives
+  its answers): `email` (an e-mail's shape, or the scrubber's `[email]`), `key` (a key's shape, `[secret:…]`,
+  `[token]`), `id` (a UUID, a ULID, 16 or more hex characters, 5 or more digits in a row, 20 or more letters and
+  digits holding both, `[id]`, `[n]`), `scrubbed` (any other marker a scrubber left), `long` (over 64 characters, or
+  more than one line), and `cap`: of a tag the SDK keeps the 50 most counted values of a minute apart, and the rest
+  are one bucket. The service applies the rules again to what arrives, so a value it would drop is never kept
+  whoever sent it, and it reads an event's own tag by the same rules: the two shares on an issue's page are of the
+  same thing.
+- Kept by environment, name, tag, value and hour (`error_tag_values`, `error_tag_counts`), as long as the project
+  keeps events and 30 days at most. Never counted against the month, and not a sign of life.
+- A project and environment hold so many compared tags (`errors.compared.max_tags`, 10) and so many values a tag
+  (`errors.compared.max_values`, 50): an entry of one more tag is refused as `no-room`; one more value is counted in
+  the tag's `cap` bucket, never refused. A name the exact counts have no room for (`errors.counts.max_keys`):
+  `no-room`. Older than 7 days, or than the project keeps events: `too-old`. Ahead of the service's clock: placed at
+  now.
+- A batch's `id` taken before: every entry is a duplicate.
+- Answered 202 `{"accepted", "duplicates", "refused": [{"name", "tag", "reason"}]}`; a refused entry never fits and is
+  not sent again. A service without this door answers 404: the SDK drops what it had and says so once a day.
+- An erasure (`DELETE /api/v1/subjects/{subject}`, `/accounts/{account}`, below) forgets a compared value that is
+  exactly that id, in every environment of the project: what was counted under it moves to the tag's `cap` bucket,
+  so every share is still of the same traffic, and `erased` counts each value that went. A tag that names a person is
+  no tag to compare: an id shaped like a word (`acme`) is counted as it is, and kept as long as the counts.
 
 ## The host's server API
 

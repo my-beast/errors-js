@@ -1,0 +1,322 @@
+{
+    "about": "The rules of a compared tag's value (tag-counts.schema.json): what each example is counted as - its value (`as` says it, trimmed), `unset`, or the rule that drops it. Every implementation gives these answers: the SDK that counts requests by a tag's value, and the service that reads the same tag off an event. A value is written in parts, joined as they stand; {\"repeat\", \"times\"} is a part said so many times. No file holds a key whole.",
+    "max_length": 64,
+    "rules": [
+        "email",
+        "key",
+        "id",
+        "scrubbed",
+        "long"
+    ],
+    "examples": [
+        {
+            "what": "a plan",
+            "value": [
+                "free"
+            ],
+            "counted": "value",
+            "as": "free"
+        },
+        {
+            "what": "a locale",
+            "value": [
+                "fi"
+            ],
+            "counted": "value",
+            "as": "fi"
+        },
+        {
+            "what": "a region",
+            "value": [
+                "eu-west-1"
+            ],
+            "counted": "value",
+            "as": "eu-west-1"
+        },
+        {
+            "what": "a word with spaces around it",
+            "value": [
+                "  pro "
+            ],
+            "counted": "value",
+            "as": "pro"
+        },
+        {
+            "what": "two words",
+            "value": [
+                "Team plan"
+            ],
+            "counted": "value",
+            "as": "Team plan"
+        },
+        {
+            "what": "a switch",
+            "value": [
+                "true"
+            ],
+            "counted": "value",
+            "as": "true"
+        },
+        {
+            "what": "a small number",
+            "value": [
+                "3"
+            ],
+            "counted": "value",
+            "as": "3"
+        },
+        {
+            "what": "a year",
+            "value": [
+                "2026"
+            ],
+            "counted": "value",
+            "as": "2026"
+        },
+        {
+            "what": "a version",
+            "value": [
+                "v2.10.3"
+            ],
+            "counted": "value",
+            "as": "v2.10.3"
+        },
+        {
+            "what": "a name with a year in it",
+            "value": [
+                "black-friday-2026-campaign"
+            ],
+            "counted": "value",
+            "as": "black-friday-2026-campaign"
+        },
+        {
+            "what": "a long plain name",
+            "value": [
+                "customer_success_team_emea"
+            ],
+            "counted": "value",
+            "as": "customer_success_team_emea"
+        },
+        {
+            "what": "not English",
+            "value": [
+                "Itä-Suomi"
+            ],
+            "counted": "value",
+            "as": "Itä-Suomi"
+        },
+        {
+            "what": "words, 63 characters once trimmed",
+            "value": [
+                {
+                    "repeat": "a ",
+                    "times": 32
+                }
+            ],
+            "counted": "value",
+            "as": "a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a"
+        },
+        {
+            "what": "64 letters",
+            "value": [
+                {
+                    "repeat": "xy",
+                    "times": 32
+                }
+            ],
+            "counted": "value",
+            "as": "xyxyxyxyxyxyxyxyxyxyxyxyxyxyxyxyxyxyxyxyxyxyxyxyxyxyxyxyxyxyxyxy"
+        },
+        {
+            "what": "no tag",
+            "value": null,
+            "counted": "unset"
+        },
+        {
+            "what": "an empty one",
+            "value": [
+                ""
+            ],
+            "counted": "unset"
+        },
+        {
+            "what": "a blank one",
+            "value": [
+                "   "
+            ],
+            "counted": "unset"
+        },
+        {
+            "what": "an e-mail",
+            "value": [
+                "jane.doe",
+                "@",
+                "example.com"
+            ],
+            "counted": "email"
+        },
+        {
+            "what": "an e-mail in a sentence",
+            "value": [
+                "owner jane",
+                "@",
+                "example.co.uk today"
+            ],
+            "counted": "email"
+        },
+        {
+            "what": "an e-mail the scrubber marked",
+            "value": [
+                "[email]"
+            ],
+            "counted": "email"
+        },
+        {
+            "what": "a key the scrubber marked",
+            "value": [
+                "[secret:",
+                "stripe]"
+            ],
+            "counted": "key"
+        },
+        {
+            "what": "a token the scrubber marked",
+            "value": [
+                "Bearer [token]"
+            ],
+            "counted": "key"
+        },
+        {
+            "what": "a provider's key, never scrubbed",
+            "value": [
+                "sk",
+                "_live_",
+                {
+                    "repeat": "a1B2",
+                    "times": 6
+                }
+            ],
+            "counted": "key"
+        },
+        {
+            "what": "a UUID",
+            "value": [
+                "9f1c2d3e-4b5a-4c6d-8e7f-",
+                {
+                    "repeat": "0a",
+                    "times": 6
+                }
+            ],
+            "counted": "id"
+        },
+        {
+            "what": "a ULID",
+            "value": [
+                "01ARZ3NDEK",
+                "TSV4RRFFQ69G5FAV"
+            ],
+            "counted": "id"
+        },
+        {
+            "what": "a long hex run",
+            "value": [
+                {
+                    "repeat": "9f8e",
+                    "times": 5
+                }
+            ],
+            "counted": "id"
+        },
+        {
+            "what": "five digits in a row",
+            "value": [
+                "order-48213"
+            ],
+            "counted": "id"
+        },
+        {
+            "what": "a number of five digits",
+            "value": [
+                "10042"
+            ],
+            "counted": "id"
+        },
+        {
+            "what": "a made id behind a prefix",
+            "value": [
+                "usr_",
+                {
+                    "repeat": "2aB9x",
+                    "times": 4
+                }
+            ],
+            "counted": "id"
+        },
+        {
+            "what": "an id the scrubber marked",
+            "value": [
+                "[id]"
+            ],
+            "counted": "id"
+        },
+        {
+            "what": "a number the scrubber marked",
+            "value": [
+                "plan-[n]"
+            ],
+            "counted": "id"
+        },
+        {
+            "what": "a phone number the scrubber marked",
+            "value": [
+                "[phone]"
+            ],
+            "counted": "scrubbed"
+        },
+        {
+            "what": "an IBAN the scrubber marked",
+            "value": [
+                "to [iban]"
+            ],
+            "counted": "scrubbed"
+        },
+        {
+            "what": "an app's own rule's marker",
+            "value": [
+                "[redacted]"
+            ],
+            "counted": "scrubbed"
+        },
+        {
+            "what": "65 characters",
+            "value": [
+                {
+                    "repeat": "x",
+                    "times": 65
+                }
+            ],
+            "counted": "long"
+        },
+        {
+            "what": "a sentence",
+            "value": [
+                "The customer asked for a refund after the second failed payment of the month"
+            ],
+            "counted": "long"
+        },
+        {
+            "what": "two lines",
+            "value": [
+                "first line\nsecond line"
+            ],
+            "counted": "long"
+        },
+        {
+            "what": "a tab",
+            "value": [
+                "free\tpro"
+            ],
+            "counted": "long"
+        }
+    ]
+}
