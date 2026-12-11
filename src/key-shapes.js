@@ -30,6 +30,7 @@ export const KEY_SHAPES = {
     'mybeast-webhook': String.raw`\bwhsec_[a-z0-9]{16}\.[0-9A-Za-z_-]{43}(?![0-9A-Za-z_-])`,
     'mybeast-job': String.raw`\bjk_[a-z0-9]{16}\.[0-9A-Za-z_-]{43}(?![0-9A-Za-z_-])`,
     'mybeast-mail': String.raw`\bmb_live_[0-9A-Za-z]{40}(?![0-9A-Za-z])`,
+    'mybeast-read': String.raw`\brk_[a-z0-9]{16}\.[0-9A-Za-z_-]{43}(?![0-9A-Za-z_-])`,
 };
 
 const MARKS = Object.entries(KEY_SHAPES).map(([kind, source]) => [new RegExp(source, 'g'), `[secret:${kind}]`]);
