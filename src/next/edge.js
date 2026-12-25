@@ -9,12 +9,13 @@
 
 import { createCapture } from '../node/capture.js';
 import { offReporter, resolveConfig, sayOff, serverName } from '../node/config.js';
+import { bodyOf } from '../transport.js';
 import { requestErrorHandler } from './handler.js';
 
 const TIMEOUT_MS = 3000;
 
 async function body(events) {
-    const json = JSON.stringify({ events });
+    const json = bodyOf({ events });
     if (typeof CompressionStream !== 'function') return { body: json, encoding: null };
 
     const stream = new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'));

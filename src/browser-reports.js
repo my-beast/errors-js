@@ -27,7 +27,7 @@
 // after the first report, later ones ever further apart, the last as the page is left.
 
 import { markKeys } from './key-shapes.js';
-import { simplePost } from './transport.js';
+import { bodyOf, simplePost } from './transport.js';
 
 const KINDS = ['policy', 'deprecation', 'intervention'];
 // What a ReportingObserver calls them.
@@ -361,7 +361,7 @@ export function browserReports({ win, client, send, release = null, wanted = fal
             const body = { ...(id ? { id } : {}), release, env: client.env, page, reports };
 
             try {
-                Promise.resolve(send(client.ingestUrl('/v1/browser-reports'), simplePost(JSON.stringify(body), { keepalive: true }))).catch(() => {});
+                Promise.resolve(send(client.ingestUrl('/v1/browser-reports'), simplePost(bodyOf(body), { keepalive: true }))).catch(() => {});
             } catch {
                 /* fire and forget */
             }

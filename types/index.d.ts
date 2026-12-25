@@ -87,7 +87,10 @@ export interface ErrorReporterOptions {
     ignore?: RegExp[];
     /** Labels inside are always starred. Default `[data-mybeast-private]`. */
     privateSelector?: string;
-    /** What is on screen, e.g. 'Invoices/Show'. */
+    /**
+     * What is on screen: a component ('Invoices/Show'), a route or its pattern ('/:lang?/orders', '#/orders'), up to 200
+     * characters. Of an address its query, its fragment and a name before its domain stay on the page.
+     */
     currentPage?: () => string | null;
     /** @mybeast/sessions' current recording, when the page uses both. */
     currentRecording?: () => { id: string; startedAt: number } | null;
@@ -150,7 +153,10 @@ export interface ErrorReporter {
     install(): void;
     /** Takes back what `install` put on the window: listeners, fetch, XMLHttpRequest, console. For tests. */
     uninstall(): void;
-    /** The report's reference, or null when it was not sent (ignored, a repeat within 5 minutes, over the cap). */
+    /**
+     * The report's reference, or null when it was not sent (ignored, a repeat within 5 minutes, over the cap). Any value: the report says what kind it
+     * was (`number`, `string`, `undefined`, …) and whether its stack is the value's own.
+     */
     captureException(value: unknown, options?: CaptureOptions & { kind?: ErrorKind; componentStack?: string | null }): string | null;
     /** Something the page says in words, with no error object. */
     captureMessage(text: string, options?: CaptureOptions): string | null;
@@ -164,7 +170,7 @@ export interface ErrorReporter {
     /** A page change the router made (history.pushState fires no event): its path only. */
     navigated(url: string): void;
     lastReference(): string | null;
-    /** React 19's createRoot options: errors React caught, and ones it could not. */
+    /** React 19's createRoot options: errors React caught, and ones it could not. The report says which. */
     reactRootOptions(options?: { onUncaught?: (error: unknown, info: ReactErrorInfo) => void }): {
         onUncaughtError(error: unknown, info: ReactErrorInfo): void;
         onCaughtError(error: unknown, info: ReactErrorInfo): void;

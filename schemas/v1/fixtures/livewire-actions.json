@@ -1,0 +1,33 @@
+{
+    "about": "What is said of an action of a Livewire update (error-event.schema.json, `context.livewire`): `action` as the request names it, and `said`, what is listed and shown of it. A step of its path that may be a key of the page's data - the id of a row, a word somebody typed - is `*`; null: it is no name of the app's code, and is only counted. Every implementation gives these answers: the SDK that lists what a batch asked for, and the service that shows it.",
+    "examples": [
+        { "action": "save", "said": "save" },
+        { "action": "mountTableAction", "said": "mountTableAction" },
+        { "action": "$refresh", "said": "$refresh" },
+        { "action": "set tableSearch", "said": "set tableSearch" },
+        { "action": "set form2", "said": "set form2" },
+        { "action": "set tableFilters.status.value", "said": "set tableFilters.status.value" },
+        { "action": "set data.address_line_2", "said": "set data.address_line_2" },
+        { "action": "set rows.4711.name", "said": "set rows.*.name" },
+        { "action": "set rows.*.name", "said": "set rows.*.name" },
+        { "action": "set rows..name", "said": "set rows.*.name" },
+        { "action": "set data.items.record-7.qty", "said": "set data.items.*.qty" },
+        { "action": "set data.items.k3f9x2.qty", "said": "set data.items.*.qty" },
+        { "action": "set data.items.018f3a2b-0000-7000-8000-000000000001.qty", "said": "set data.items.*.qty" },
+        { "action": "set contacts.Jane.phone", "said": "set contacts.*.phone" },
+        { "action": "set contacts.jane85.phone", "said": "set contacts.*.phone" },
+        { "action": "set notes.whatsomebodywroteintothefieldwithoutanyspaces", "said": "set notes.*" },
+        { "action": "rows.4711.delete", "said": "rows.*.delete" },
+        { "action": "Jane Doe", "said": null },
+        { "action": "jane.doe@example.com", "said": null },
+        { "action": "jane-doe", "said": null },
+        { "action": "4711", "said": null },
+        { "action": "save`", "said": null },
+        { "action": "$", "said": null },
+        { "action": "", "said": null },
+        { "action": "set Jane Doe", "said": null },
+        { "action": "set people.jane.doe@example.com", "said": null },
+        { "action": "set jane-doe.phone", "said": null },
+        { "action": "set 4711.name", "said": null }
+    ]
+}

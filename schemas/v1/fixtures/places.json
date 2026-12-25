@@ -1,0 +1,235 @@
+{
+    "about": "What a page calls the part of its app that is on screen (`component`, browser-error.schema.json), and what of it leaves the page and is kept: a name, or a route's pattern, whole; an address without what somebody typed there - its query, its fragment, a name and a password before its domain -, `null` where nothing else is left. A `?` that is a route's own is no query's, and a route behind a `#` is a route. Every implementation gives these answers: the browser's SDK before the report leaves, and the service, which reads the older SDKs' the same way.",
+    "examples": [
+        {
+            "what": "a component",
+            "sent": "Pages/Checkout",
+            "kept": "Pages/Checkout"
+        },
+        {
+            "what": "a route's name",
+            "sent": "leases.show",
+            "kept": "leases.show"
+        },
+        {
+            "what": "a name of words",
+            "sent": "Order history",
+            "kept": "Order history"
+        },
+        {
+            "what": "a name with a scope",
+            "sent": "@acme/orders",
+            "kept": "@acme/orders"
+        },
+        {
+            "what": "a number",
+            "sent": "0",
+            "kept": "0"
+        },
+        {
+            "what": "a pattern in brackets",
+            "sent": "/users/[id]/edit",
+            "kept": "/users/[id]/edit"
+        },
+        {
+            "what": "a pattern in braces",
+            "sent": "/orders/{id?}/lines/{line?}",
+            "kept": "/orders/{id?}/lines/{line?}"
+        },
+        {
+            "what": "a pattern in braces, with a query",
+            "sent": "orders/{id?}?q=Virtanen",
+            "kept": "orders/{id?}"
+        },
+        {
+            "what": "a parameter in braces with its rule",
+            "sent": "orders/{id:int?}/lines",
+            "kept": "orders/{id:int?}/lines"
+        },
+        {
+            "what": "a rule with braces of its own",
+            "sent": "orders/{id:\\d{1,3}}?/lines",
+            "kept": "orders/{id:\\d{1,3}}?/lines"
+        },
+        {
+            "what": "a part that may be missing, first",
+            "sent": "/:lang?/orders",
+            "kept": "/:lang?/orders"
+        },
+        {
+            "what": "a part that may be missing, in the middle",
+            "sent": "/users/:id?/edit",
+            "kept": "/users/:id?/edit"
+        },
+        {
+            "what": "a part that may be missing, last",
+            "sent": "/users/:id?",
+            "kept": "/users/:id?"
+        },
+        {
+            "what": "a part that may be missing, with a rule",
+            "sent": "/:lang(en|fi)?/orders",
+            "kept": "/:lang(en|fi)?/orders"
+        },
+        {
+            "what": "a rule alone that may be missing",
+            "sent": "/(en|fi)?/orders",
+            "kept": "/(en|fi)?/orders"
+        },
+        {
+            "what": "two of them in one part",
+            "sent": "/flights/:from?-:to?",
+            "kept": "/flights/:from?-:to?"
+        },
+        {
+            "what": "a word that may be missing before a parameter",
+            "sent": "/files?/:id",
+            "kept": "/files?/:id"
+        },
+        {
+            "what": "a word that may be missing, the parameter further on",
+            "sent": "/en?/users/:id/edit",
+            "kept": "/en?/users/:id/edit"
+        },
+        {
+            "what": "such a pattern with a query",
+            "sent": "/:lang?/orders?q=Virtanen",
+            "kept": "/:lang?/orders"
+        },
+        {
+            "what": "a query right behind a parameter",
+            "sent": "/users/:id?q=Virtanen",
+            "kept": "/users/:id"
+        },
+        {
+            "what": "a query right behind one that may be missing",
+            "sent": "/users/:id??q=Virtanen",
+            "kept": "/users/:id?"
+        },
+        {
+            "what": "an address with a query",
+            "sent": "/search?q=Virtanen",
+            "kept": "/search"
+        },
+        {
+            "what": "a query with a line break",
+            "sent": "/search?q=a\nVirtanen",
+            "kept": "/search"
+        },
+        {
+            "what": "a query in braces",
+            "sent": "/search?{Virtanen?}",
+            "kept": "/search"
+        },
+        {
+            "what": "a query in brackets",
+            "sent": "/search?(Virtanen)?",
+            "kept": "/search"
+        },
+        {
+            "what": "a query between braces",
+            "sent": "/find{all?q=Virtanen}",
+            "kept": "/find{all"
+        },
+        {
+            "what": "a query between brackets",
+            "sent": "/find(all?q=Virtanen)",
+            "kept": "/find(all"
+        },
+        {
+            "what": "a query that begins as a path does",
+            "sent": "/index.php?/people/Virtanen",
+            "kept": "/index.php"
+        },
+        {
+            "what": "a page whose name ends with a bracket",
+            "sent": "/wiki/Mercury_(planet)?q=Virtanen",
+            "kept": "/wiki/Mercury_(planet)"
+        },
+        {
+            "what": "a page with a colon in its name",
+            "sent": "/wiki/Talk:Main?q=Virtanen",
+            "kept": "/wiki/Talk:Main"
+        },
+        {
+            "what": "a name with a query",
+            "sent": "Search?of=Virtanen",
+            "kept": "Search"
+        },
+        {
+            "what": "an address with a fragment",
+            "sent": "/search#Virtanen",
+            "kept": "/search"
+        },
+        {
+            "what": "a whole address",
+            "sent": "https://shop.example.com/search?q=Virtanen#Virtanen",
+            "kept": "https://shop.example.com/search"
+        },
+        {
+            "what": "a name and a password before the domain",
+            "sent": "https://Virtanen:Virtanen@shop.example.com/search",
+            "kept": "https://shop.example.com/search"
+        },
+        {
+            "what": "a name and a password before the domain, and no scheme",
+            "sent": "Virtanen:Virtanen@shop.example.com/search",
+            "kept": "shop.example.com/search"
+        },
+        {
+            "what": "a name and a password, and no path",
+            "sent": "https://Virtanen:Virtanen@shop.example.com",
+            "kept": "https://shop.example.com"
+        },
+        {
+            "what": "a route behind a hash",
+            "sent": "#/orders",
+            "kept": "#/orders"
+        },
+        {
+            "what": "a route behind a hash, with a query",
+            "sent": "#/orders?q=Virtanen",
+            "kept": "#/orders"
+        },
+        {
+            "what": "a route behind a hash, a pattern",
+            "sent": "/#/orders/:id?",
+            "kept": "/#/orders/:id?"
+        },
+        {
+            "what": "a route behind a hash and an exclamation mark",
+            "sent": "#!/orders",
+            "kept": "#!/orders"
+        },
+        {
+            "what": "a route behind a hash, a query before it",
+            "sent": "/app?q=Virtanen#/orders",
+            "kept": "/app#/orders"
+        },
+        {
+            "what": "a route behind a hash, a hash of its own",
+            "sent": "#/orders#Virtanen",
+            "kept": "#/orders"
+        },
+        {
+            "what": "what a sign-in sends back",
+            "sent": "#access_token=Virtanen&state=Virtanen",
+            "kept": null
+        },
+        {
+            "what": "what a sign-in sends back, as a route",
+            "sent": "#/access_token=Virtanen&state=Virtanen",
+            "kept": "#/access_token"
+        },
+        {
+            "what": "nothing but a query",
+            "sent": "?q=Virtanen",
+            "kept": null
+        },
+        {
+            "what": "nothing but a fragment",
+            "sent": "#Virtanen",
+            "kept": null
+        }
+    ]
+}

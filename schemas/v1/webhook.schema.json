@@ -2,7 +2,7 @@
     "$schema": "http://json-schema.org/draft-07/schema#",
     "$id": "mybeast-errors:schemas/v1/webhook.schema.json",
     "title": "Webhook, v1 (service → host)",
-    "description": "POST <project webhook URL>, application/json. Headers: X-MyBeast-Delivery (= id), X-MyBeast-Event, X-MyBeast-Signature: t=<unix s>,v1=<hex HMAC-SHA256 of \"<t>.<body>\" under the webhook secret>[,v1=…]. Answer 2xx; anything else is tried again later with the same id (1 min, 5 min, 30 min, 2 h, 6 h).",
+    "description": "POST <project webhook URL>, application/json. Headers: X-MyBeast-Delivery (= id), X-MyBeast-Event, X-MyBeast-Signature: t=<unix s>,v1=<hex HMAC-SHA256 of \"<t>.<body>\" under the webhook secret>[,v1=…]. Answer 2xx; anything else is tried again later, up to some nine hours, with the same id (1 min, 5 min, 30 min, 2 h, 6 h), unless the request is taken back meanwhile.",
     "type": "object",
     "required": [
         "id",
@@ -66,7 +66,7 @@
                         "string",
                         "null"
                     ],
-                    "description": "The release live now in that environment."
+                    "description": "The build a deploy last reported in that environment when the request was made."
                 },
                 "people": {
                     "type": "array",

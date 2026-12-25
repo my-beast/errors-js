@@ -11,6 +11,14 @@ export function ingestUrl(base, path, { key, token = null }) {
     return url.toString();
 }
 
+/**
+ * What is posted, as JSON without half a letter. An emoji is two halves in JavaScript, and a text cut between them ends
+ * in one, written `\ud83d` by itself: a service in PHP reads nothing of such a body, and the report was lost.
+ */
+export function bodyOf(value) {
+    return JSON.stringify(value).replace(/\\(?:u(d[89a-f][0-9a-f]{2})|.)/gi, (escape, half) => (half ? '' : escape));
+}
+
 /** The fetch options of a CORS-simple POST: no custom header, a safelisted content type. */
 export function simplePost(body, { keepalive = false } = {}) {
     return {

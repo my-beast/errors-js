@@ -12,6 +12,7 @@ SDKs. Paths are below `MYBEAST_ERRORS_URL` (`…/errors`).
 | `v1/fixtures/client-token.json` | One token, fixed: the PHP SDK must mint it byte for byte, the service accept it, the JS SDK read it |
 | `v1/error-event.schema.json` | One error from a server SDK (`POST /v1/errors`, batches of up to 100, gzip) |
 | `v1/browser-error.schema.json` | One error from a page (`POST /v1/browser-errors?key=…&t=…`, text/plain) |
+| `v1/fixtures/places.json` | What a page calls its part (`component`), and what of it leaves the page and is kept: the browser's SDK and the service give the same answers |
 | `v1/relayed-browser-errors.schema.json` | Pages' errors the host received itself and passes on (`POST /v1/relayed/browser-errors`, batches of up to 100, gzip) |
 | `v1/transaction.schema.json` | One measured request or job, when the host turned performance on (`POST /v1/transactions`, batches of up to 100, gzip) |
 | `v1/checkin.schema.json` | A host saying it can reach the service (`POST /v1/checkins`): its scheduler's hourly beat, or - `by` - the end of a request, a job or a command on a host with no scheduler |
@@ -50,6 +51,26 @@ yet and the deploy removed that release's files, the load fails. The page's repo
 - With no newer release, or no release, the report goes where its error always went, `old_page` kept beside it: the
   release itself may lack the file.
 - A project's own rule that drops "ChunkLoadError" meets the report as the page sent it, first.
+
+## What a page was given
+
+A promise can be rejected with any value there is, and an app can report any. Of one that is no Error the SDK makes an
+Error, with a stack of its own: the number 0, the text "0" and `Error("0")` all arrive as `Error: 0`. A page's report
+says beside it what it was given (`v1/browser-error.schema.json`):
+
+- `reason_type`: the value's kind - `error`, `string`, `empty`, `number`, `bigint`, `boolean`, `null`, `undefined`,
+  `object`, `function`, `symbol`. A word alone: never the value, a class's name or a key of an object.
+- `stack_from`: `reason` for the value's own stack, `capture` for one the SDK made where it noticed the error. Such
+  frames are no place of the error: an issue's page says so, and names none of them as where it broke, as an issue's
+  place or as a file it is found by.
+- `react_outcome`: what React told became of its error, `caught` by an error boundary or `uncaught`.
+
+All three may be left out or null. A report without them is an older SDK's: the pages say "Not recorded" and guess
+nothing. A word the service doesn't know reads the same. No report is refused, dropped, grouped or counted another way
+for any of them: an event lands in the issue it would have landed in.
+
+A page's domain is never the report's own word. It is the origin the door let the page in by, or the one its host
+passes on, and is kept as the tag `origin`; of `url` the path is kept, with the keys of its query and no value.
 
 ## Which server
 
@@ -105,6 +126,38 @@ A host of the app's own site (its project's origins) or of its own network (`loc
 address) is never another service, and an IP address is never kept. Grouping does not change: whose side it failed on
 is the event's and its issue's, not the fingerprint's.
 
+## A Livewire update
+
+Every Livewire page posts to one route, so an event's route doesn't say what ran. An event of such an update says what
+it was for in `context.livewire`, which mybeast/errors-laravel reads from the request's body:
+
+- `component` and `method`: the first component of the request and the first thing asked of it - a method it calls,
+  else `set <property>` for a field that changed, `null` for neither. `more`: how many components came with it.
+- `components`, only where the request asked for more than one thing - a method, and a field sent along with it, are
+  two -: up to five components `{name, actions, more}`, each with up to five different actions of its first fifty; its
+  `more` counts the others and those with no name to give. Livewire's own calls that run nothing (`$commit`, which its
+  version 4 sends beside a field that changes at once, `$set`, `$sync`, `$refresh`) are left out where anything else
+  was asked.
+- Livewire takes a request's components in turn, sets the fields of each and then calls its methods, and nothing says
+  which of it broke. So where there was more than one thing an issue's page lists them and blames none, and
+  `transaction` is the route's name - or `livewire <component>`, when every component of it was that one, and
+  `livewire <component>::<action>`, when each of them was asked that one thing. Of a request with one component the
+  error's own calls say which half it came out of (`HandleComponents->updateProperties`, `->callMethods`): then only
+  that half is here.
+- An event without `components` is read by the other three: with `more` above 0 its `method` isn't said to be what ran.
+  Nor is it where the event's frames say that a field was being set: mybeast/errors-laravel 0.2 named the method and
+  sent no word of the fields.
+- Names from the app's code and counts, never a value: a component is letters, digits and `. _ : \ / -`, at most 150;
+  an action at most 80. A step of a property's path that may be a key of the page's data is `*` (`set rows.*.name`),
+  in every field that names an action: these, `transaction`, its tag, the step before the error and a measured
+  request's name. `v1/fixtures/livewire-actions.json` holds the examples, and both suites give its answers; the service
+  reads a key out of what an older package sent by the same rule.
+- Whatever else a sender puts there is dropped, and what isn't of this shape reads as not recorded. No event is
+  refused, grouped or counted another way for it.
+
+The tag `livewire` is the first component's name, in a batch too: what its exact counts are kept by (below). It says
+which update an event was in, not what failed.
+
 ## Exact counts
 
 `POST /v1/counts`, with the server secret, `{"id", "environment", "counts": [...]}`, gzip when it says so
@@ -115,7 +168,8 @@ from its minutely flush.
   name is its route's pattern as the SDK says a request elsewhere - `"POST /orders"`, `"GET /posts/{post}"`, a Livewire
   call `"LIVEWIRE admin.orders-table"` -, never a path with its ids; `null` for the requests no route answered, in one
   bucket, with no path. A job's name is its class. A request's status is each 4xx by itself and `1xx`, `2xx`, `3xx`,
-  `5xx` as classes; a job's attempt is `processed` or `failed`.
+  `5xx` as classes; a job's attempt is `processed` or `failed`, and one that put the job back on the queue neither: it
+  is not counted.
 - Kept by environment, release, name, status and hour, as long as the project keeps events. Never counted against the
   month, and not a sign of life: only `/v1/errors` and `/v1/checkins` are.
 - A batch's `id` taken before: every entry is a duplicate. The SDK makes it from the minute and what it holds, so a
@@ -226,10 +280,91 @@ SDK answers 0 without asking); erasing again answers 0. An erasure's audit row n
 
 | Call | What | Answer |
 |---|---|---|
-| `POST /api/v1/releases` `{version, environment, packages?}` | A release is live in an environment: the "it's fixed" notices waiting for a newer one go out; with `packages`, what it runs (`v1/release.schema.json`, below) | 200 `{"version", "environment", "notified": n, "packages"?}` |
-| `PUT /api/v1/releases/{version}/files/{sourcemap\|font}/{name}` | A release's source map (or font), the raw bytes | 201 `{"name", "size", "sha256"}` |
+| `POST /api/v1/releases` `{version, environment, packages?}` | A release is live in an environment. It sends nothing to anyone: an "it's fixed" that waits for another build is then offered to a person on the issue's page; with `packages`, what it runs (`v1/release.schema.json`, below) | 200 `{"version", "environment", "notified": 0, "packages"?}` (`notified` is kept for older clients, always 0) |
+| `PUT /api/v1/releases/{version}/files/{sourcemap\|font}/{name}?asset={path}` | A release's source map (or font), the raw bytes; `asset`, where a source map's file is on the site (below) | 201 `{"name", "size", "sha256"}` |
 | `DELETE /api/v1/subjects/{subject}` | Every error event of the person (the identity's subject), their notices, and their entries in webhook deliveries | 200 `{"erased": n}` |
 | `DELETE /api/v1/accounts/{account}` | Every error event of the account (the identity's account), whoever it happened to, and its people in webhook deliveries | 200 `{"erased": n}` |
+
+### A source map's path
+
+A frame is shown with the app's code only from a map known to be its own file's: of its project, of its release, and
+of the place the file has on the site. `asset` says that place, with `.map` after the file's name. Its last part is the
+`{name}` of the call. It is one of:
+
+- the file's path on the site: `…/files/sourcemap/app.js.map?asset=/build/js/app.js.map` for
+  `https://app.example/build/js/app.js`. An app served below a path says that path too: `/shop/build/js/app.js.map`.
+- its whole address, where its files come from a host of their own: `asset=https://cdn.example.com/build/js/app.js.map`.
+  Kept is `//cdn.example.com/build/js/app.js.map`: no scheme, the host in lower case, no port that is the scheme's own.
+
+The answer's `name` says what the map was kept by. A path that cannot be kept - a `..` part, another last part than
+`{name}`, over 200 characters - is no error, and neither is none at all, as an SDK from before 23.12.2026 sends: the map
+is then kept by its file name alone, `app.js.map`. `{name}` is the file's own, whatever a bundler writes, encoded as any
+part of an address: `%5Bid%5D-0123456789abcdef.js.map`. Refused with 422 is a name that does not end in `.js.map`, one
+of dots alone, and one with a character nobody sees.
+
+Whose map is whose goes by the file's name:
+
+| The file | Its map |
+|---|---|
+| Its name carries a hash of its content: `app-3fA9xQ1z.js`, `main-0123456789abcdef.js`, `/_next/static/chunks/3f8h0tzbfnhwk.js` | The one kept by its path or its whole address, whatever host it came from. Without one: the map of that file name, when all the release has of it are the same bytes, and one of them was kept without a folder or in one named as the folder the file is in |
+| Its name ends in a hyphen and eight characters that may be a hash or a word: `app-dlauqk2u.js` | The same, but any but the one kept by its whole address only for a file from a host of the project's: the page's own, or one of its browser origins |
+| Its name carries none: `main.js`, `main-checkout.js`, `app.20261223.js` | The one kept by its whole address, or the one kept by its path when the file came from a host of the project's. No other |
+
+A hash of a whole build (webpack's `[fullhash]`) stands in the name of each of its files and tells none of them from
+another: such a name counts as one without a hash. Where the release has a map of the file's name and this table gives
+none, the frame reads "source map unclear" and says why, and shows the browser's own place without code. A release with
+more than 5,000 maps gives a frame only the map kept by its file's own path or address.
+
+**One release name, one build.** Another map sent under a name the release has already takes the earlier one's place,
+and the release remembers it. Which of the two builds a browser ran is not known any more, so a file whose name carries
+no certain hash reads "source map unclear" from then on - and so does a file with one, where its map was kept by its
+file name alone. Give each build a release name of its own. The same bytes sent again are the same map: nothing is
+replaced.
+
+What none of this can tell, and such a frame shows the code of the map that is there:
+
+- two builds, or two apps of one project, that share a release name and a path, while only one of them sent its map
+  with that path - or both did, and only one of them its whole address, which is taken first;
+- a hash of a whole build, or eight characters that are a word, while the release has one content alone under that name;
+- a browser that still runs an older `main.js` from its cache.
+
+A hash of its own content in each file's name rules all of them out.
+
+Grouping does not change with any of it: an issue's key is filled from a map only for a file named with a hyphen and
+eight characters before `.js`, as before, and from the map of that file name the release was sent last, whatever its
+path. Every other map is for showing the source.
+
+`mybeast:errors-release` (Laravel) sends `asset` for each map it finds: the map's path below the app's `public/`, else
+below the folder it walks; `--sourcemaps-at` says where on the site that folder is. No command uploads a Next.js build's
+maps yet: its deploy sends each with this call, 120 calls a minute at most.
+
+## Which run an error is of
+
+A queue worker and a scheduler run one thing after another in one process. A failed job's error is reported after the
+job's last event, a worker runs into errors of its own between two jobs, and an app may report an exception long after
+it kept it. So an event says whose run it is of, and what it doesn't know it says too. mybeast/errors-laravel does so
+since 24.12.2026; until then an event carried whichever job had started last.
+
+- `context.job.execution`: the id of this one run of the job, a UUID made as it starts. The next try is another run,
+  and so is the same job delivered twice; `uuid` is the job's, one for all of them. Only an event with it is said to be
+  of that run.
+- `execution: null`: the job ran when the error was reported, and the error isn't known to be of it - the app caught it
+  in another job, or before the worker began. It comes with the job's name, queue, try and uuid, and nobody's `subject`.
+- No `execution` at all: an SDK from before it. The job is the one the error was reported with, and no more is said.
+- `context.job.logs`: whose log lines `request_id` opens. `own`: this run's. `queued-by`: those of what queued the job -
+  a request, a command, another job - and of every job that queued. Left out where that isn't known.
+- `context.worker` `{last_job}`: the queue worker's own error, between two jobs: it asked whether to restart, or went
+  for the next one. There is no `context.job`, and nobody's `subject`. `last_job` is the class of the job it ran
+  before - it need not have to do with the error - or null.
+- `context.task` `{key, name, cron}`: the scheduled task it happened in. `key` is the one its runs go under
+  (`v1/task-report.schema.json`). `name` comes from the app's code alone - a queued job's class, where a closure is
+  written, a command's first word -, never what the app calls the task: that came with its runs. A command of the
+  schedule runs in a process of its own, which doesn't know that a schedule started it: its errors name no task.
+- An event of an older SDK whose stack shows the worker's loop, and no job being run, was made between two jobs. The
+  service reads it so: the job it names becomes `context.worker.last_job` (with `settled: true`), and the SDK's own tags
+  of that job go. Its steps and the app's own tags and facts stay, and may be of that job.
+
+Every one of them may be missing, and none of them is a reason to refuse an event, or to group it another way.
 
 ## A job that died
 

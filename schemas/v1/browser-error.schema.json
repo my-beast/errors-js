@@ -13,8 +13,23 @@
         "level": { "enum": ["warning", "error", "fatal"], "default": "error" },
         "url": { "type": "string", "maxLength": 2000, "description": "The page; kept as path and query keys." },
         "stack": { "type": ["string", "null"], "maxLength": 20000 },
-        "component": { "type": ["string", "null"], "maxLength": 200, "description": "The page or view on screen (an Inertia component, a route name)." },
+        "component": { "type": ["string", "null"], "maxLength": 200, "description": "The page or view on screen (an Inertia component, a route name). A name, or a route's pattern: of an address the query and the fragment are not kept (fixtures/places.json holds the rule and its examples; the browser's SDK takes them out before it sends)." },
         "component_stack": { "type": ["string", "null"], "maxLength": 5000 },
+        "reason_type": {
+            "type": ["string", "null"],
+            "maxLength": 20,
+            "description": "What the page was given, by its kind and never by its value: `error` (an Error, by `instanceof`), `string`, `empty` (a text without a character), `number`, `bigint`, `boolean`, `null`, `undefined`, `object`, `function` or `symbol`. A promise is rejected with any of them, and of what is no Error the SDK makes one (`name` Error, `message` the value as text): without this field 0, \"0\" and Error(\"0\") read the same. Another word reads as not recorded: no report is refused for it."
+        },
+        "stack_from": {
+            "type": ["string", "null"],
+            "maxLength": 20,
+            "description": "Whose `stack` is: `reason`, the value's own; `capture`, one the SDK made where it noticed the error, since the value carried none - no place of the error, and shown as what it is. Another word reads as not recorded."
+        },
+        "react_outcome": {
+            "type": ["string", "null"],
+            "maxLength": 20,
+            "description": "With `kind` react, what React told became of the error: `caught` (an error boundary caught it) or `uncaught`. Left out where React told nothing; another word reads as not recorded."
+        },
         "causes": {
             "type": ["array", "null"],
             "maxItems": 4,
