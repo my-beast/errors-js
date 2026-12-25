@@ -281,30 +281,62 @@ SDK answers 0 without asking); erasing again answers 0. An erasure's audit row n
 | Call | What | Answer |
 |---|---|---|
 | `POST /api/v1/releases` `{version, environment, packages?}` | A release is live in an environment. It sends nothing to anyone: an "it's fixed" that waits for another build is then offered to a person on the issue's page; with `packages`, what it runs (`v1/release.schema.json`, below) | 200 `{"version", "environment", "notified": 0, "packages"?}` (`notified` is kept for older clients, always 0) |
-| `PUT /api/v1/releases/{version}/files/{sourcemap\|font}/{name}?asset={path}` | A release's source map (or font), the raw bytes; `asset`, a source map's path in the build (below) | 201 `{"name", "size", "sha256"}` |
+| `PUT /api/v1/releases/{version}/files/{sourcemap\|font}/{name}?asset={path}` | A release's source map (or font), the raw bytes; `asset`, where a source map's file is on the site (below) | 201 `{"name", "size", "sha256"}` |
 | `DELETE /api/v1/subjects/{subject}` | Every error event of the person (the identity's subject), their notices, and their entries in webhook deliveries | 200 `{"erased": n}` |
 | `DELETE /api/v1/accounts/{account}` | Every error event of the account (the identity's account), whoever it happened to, and its people in webhook deliveries | 200 `{"erased": n}` |
 
 ### A source map's path
 
-A frame gets the source map of its own project, its own release and its own bundle. `asset` says which bundle's a map
-is: the map's path in the build, with forward slashes, its last part the `{name}` of the call -
-`PUT …/files/sourcemap/main.js.map?asset=admin/main.js.map`. The service keeps the map by that path, so
-`admin/main.js.map` and `player/main.js.map` of one release are two maps, and a frame at
-`https://app.example/static/admin/main.js` gets the map whose path is its address's path, or the longest end of it.
+A frame is shown with the app's code only from a map known to be its own file's: of its project, of its release, and
+of the place the file has on the site. `asset` says that place, with `.map` after the file's name. Its last part is the
+`{name}` of the call. It is one of:
 
-Without `asset` a map is kept by its file name alone, a later upload of a name over an earlier one - an SDK from
-before 23.12.2026 sends none, and a service from before ignores it. That is enough for a file whose name carries a hash
-of its content (`app-3fA9xQ1z.js`, `main-0123456789abcdef.js`): its map is found by the name wherever it lies. A frame
-of a file without one (`main.js`) then reads "source map unclear" and is shown without code, since the map may be
-another folder's file of that name. A path that cannot be kept - a `..` part, another last part than `{name}`, over
-200 characters - is no error: the map is kept by its name. The answer's `name` says which it was:
-`/admin/main.js.map`, or `main.js.map`.
+- the file's path on the site: `…/files/sourcemap/app.js.map?asset=/build/js/app.js.map` for
+  `https://app.example/build/js/app.js`. An app served below a path says that path too: `/shop/build/js/app.js.map`.
+- its whole address, where its files come from a host of their own: `asset=https://cdn.example.com/build/js/app.js.map`.
+  Kept is `//cdn.example.com/build/js/app.js.map`: no scheme, the host in lower case, no port that is the scheme's own.
 
-The same bytes sent again for the same map change nothing and answer 201. Grouping does not change with a map's
-path: an issue's key is filled from a map only for a file named with a hyphen and eight characters before `.js`, as
-before; every other map is for showing the source. `mybeast:errors-release` (Laravel) sends `asset` for each map it
-finds. No command uploads a Next.js build's maps yet: its deploy sends each with this call, 120 calls a minute at most.
+The answer's `name` says what the map was kept by. A path that cannot be kept - a `..` part, another last part than
+`{name}`, over 200 characters - is no error, and neither is none at all, as an SDK from before 23.12.2026 sends: the map
+is then kept by its file name alone, `app.js.map`. `{name}` is the file's own, whatever a bundler writes, encoded as any
+part of an address: `%5Bid%5D-0123456789abcdef.js.map`. Refused with 422 is a name that does not end in `.js.map`, one
+of dots alone, and one with a character nobody sees.
+
+Whose map is whose goes by the file's name:
+
+| The file | Its map |
+|---|---|
+| Its name carries a hash of its content: `app-3fA9xQ1z.js`, `main-0123456789abcdef.js`, `/_next/static/chunks/3f8h0tzbfnhwk.js` | The one kept by its path or its whole address, whatever host it came from. Without one: the map of that file name, when all the release has of it are the same bytes, and one of them was kept without a folder or in one named as the folder the file is in |
+| Its name ends in a hyphen and eight characters that may be a hash or a word: `app-dlauqk2u.js` | The same, but any but the one kept by its whole address only for a file from a host of the project's: the page's own, or one of its browser origins |
+| Its name carries none: `main.js`, `main-checkout.js`, `app.20261223.js` | The one kept by its whole address, or the one kept by its path when the file came from a host of the project's. No other |
+
+A hash of a whole build (webpack's `[fullhash]`) stands in the name of each of its files and tells none of them from
+another: such a name counts as one without a hash. Where the release has a map of the file's name and this table gives
+none, the frame reads "source map unclear" and says why, and shows the browser's own place without code. A release with
+more than 5,000 maps gives a frame only the map kept by its file's own path or address.
+
+**One release name, one build.** Another map sent under a name the release has already takes the earlier one's place,
+and the release remembers it. Which of the two builds a browser ran is not known any more, so a file whose name carries
+no certain hash reads "source map unclear" from then on - and so does a file with one, where its map was kept by its
+file name alone. Give each build a release name of its own. The same bytes sent again are the same map: nothing is
+replaced.
+
+What none of this can tell, and such a frame shows the code of the map that is there:
+
+- two builds, or two apps of one project, that share a release name and a path, while only one of them sent its map
+  with that path - or both did, and only one of them its whole address, which is taken first;
+- a hash of a whole build, or eight characters that are a word, while the release has one content alone under that name;
+- a browser that still runs an older `main.js` from its cache.
+
+A hash of its own content in each file's name rules all of them out.
+
+Grouping does not change with any of it: an issue's key is filled from a map only for a file named with a hyphen and
+eight characters before `.js`, as before, and from the map of that file name the release was sent last, whatever its
+path. Every other map is for showing the source.
+
+`mybeast:errors-release` (Laravel) sends `asset` for each map it finds: the map's path below the app's `public/`, else
+below the folder it walks; `--sourcemaps-at` says where on the site that folder is. No command uploads a Next.js build's
+maps yet: its deploy sends each with this call, 120 calls a minute at most.
 
 ## Which run an error is of
 
