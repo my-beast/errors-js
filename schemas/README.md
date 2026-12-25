@@ -115,7 +115,8 @@ from its minutely flush.
   name is its route's pattern as the SDK says a request elsewhere - `"POST /orders"`, `"GET /posts/{post}"`, a Livewire
   call `"LIVEWIRE admin.orders-table"` -, never a path with its ids; `null` for the requests no route answered, in one
   bucket, with no path. A job's name is its class. A request's status is each 4xx by itself and `1xx`, `2xx`, `3xx`,
-  `5xx` as classes; a job's attempt is `processed` or `failed`.
+  `5xx` as classes; a job's attempt is `processed` or `failed`, and one that put the job back on the queue neither: it
+  is not counted.
 - Kept by environment, release, name, status and hour, as long as the project keeps events. Never counted against the
   month, and not a sign of life: only `/v1/errors` and `/v1/checkins` are.
 - A batch's `id` taken before: every entry is a duplicate. The SDK makes it from the minute and what it holds, so a
@@ -226,7 +227,7 @@ SDK answers 0 without asking); erasing again answers 0. An erasure's audit row n
 
 | Call | What | Answer |
 |---|---|---|
-| `POST /api/v1/releases` `{version, environment, packages?}` | A release is live in an environment: the "it's fixed" notices waiting for a newer one go out; with `packages`, what it runs (`v1/release.schema.json`, below) | 200 `{"version", "environment", "notified": n, "packages"?}` |
+| `POST /api/v1/releases` `{version, environment, packages?}` | A release is live in an environment. It sends nothing to anyone: an "it's fixed" that waits for another build is then offered to a person on the issue's page; with `packages`, what it runs (`v1/release.schema.json`, below) | 200 `{"version", "environment", "notified": 0, "packages"?}` (`notified` is kept for older clients, always 0) |
 | `PUT /api/v1/releases/{version}/files/{sourcemap\|font}/{name}` | A release's source map (or font), the raw bytes | 201 `{"name", "size", "sha256"}` |
 | `DELETE /api/v1/subjects/{subject}` | Every error event of the person (the identity's subject), their notices, and their entries in webhook deliveries | 200 `{"erased": n}` |
 | `DELETE /api/v1/accounts/{account}` | Every error event of the account (the identity's account), whoever it happened to, and its people in webhook deliveries | 200 `{"erased": n}` |
