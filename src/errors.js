@@ -17,6 +17,10 @@
 // message, a stack, a cause, a step, a tag - leaves as its kind's marker (key-shapes.js: `[secret:stripe]`), so the
 // page's own key is named to its team and never sent; the service scrubs the rest on arrival.
 //
+// A promise is rejected with any value there is, and of one that is no Error an Error is made here, with a stack of
+// this SDK's own: 0, "0" and Error("0") would read the same. So a report says beside it what kind of value it was
+// (`reason_type`, a word and never the value) and whose the stack is (`stack_from`).
+//
 // A page still on an old release that can't load a file of its own code is told once a page load, as an old page
 // (oldpage.js), and with `reloadOldPages` reloads once.
 //
@@ -24,12 +28,13 @@
 // blocked, deprecations, interventions - and posts the numbers (browser-reports.js). Off unless asked.
 
 import { browserReports } from './browser-reports.js';
+import { componentOf } from './component.js';
 import { instrumentConsole, instrumentHttp, ownFramesOut, wrapperFile } from './instrument.js';
 import { markKeys } from './key-shapes.js';
 import { oldPageOf, oldPages } from './oldpage.js';
 import { cleanAddresses, isAmong, saidOwn } from './own.js';
 import { cleanFingerprint, cleanTags, levelOr, mergeTags, tagValue } from './tags.js';
-import { simplePost } from './transport.js';
+import { bodyOf, simplePost } from './transport.js';
 
 const MAX_BREADCRUMBS = 30; // the contract's limit
 const MAX_CAUSES = 4;
@@ -54,9 +59,17 @@ export function pathOnly(url, base = 'http://localhost') {
 /** "7F3A9C21" - what a person quotes; the service's reference for the same event. */
 export const referenceFor = (eventId) => eventId.replace(/-/g, '').slice(-8).toUpperCase();
 
+/** What the page was given, by its kind: a word of the contract, never the value, a class's name or a key of it. */
+function reasonType(value) {
+    if (value instanceof Error) return 'error';
+    if (value === null) return 'null';
+    return value === '' ? 'empty' : typeof value;
+}
+
 function toError(value) {
     if (value instanceof Error) return value;
-    if (typeof value === 'string') return new Error(value);
+    // NaN and the infinities are numbers JSON has no word for: it calls them null.
+    if (typeof value === 'string' || typeof value === 'number') return new Error(String(value));
     try {
         return new Error(JSON.stringify(value)?.slice(0, 500) ?? String(value));
     } catch {
@@ -106,6 +119,18 @@ function firstFrame(stack, message) {
         .find((l) => l !== '' && !(head !== '' && l.includes(head)));
 
     return line ?? '';
+}
+
+/**
+ * Whether a stack names a place. What a browser rejects with by itself - a part of the page that didn't load, the
+ * clipboard, AbortSignal.timeout() - has a stack of its words alone. Chrome prints the words first, and they may end as a
+ * place does.
+ */
+function namesAPlace(stack, message) {
+    const at = stack.indexOf(message);
+    const words = at >= 0 && /^(?:[^\n@]*: )?$/.test(stack.slice(0, at)) ? at + message.length : 0;
+
+    return /(?:^\s*at\s|@).*:\d+:\d+\)?\s*$/m.test(stack.slice(words));
 }
 
 /** Keeps a breadcrumb's `data` to what the contract takes: at most 6 entries of string, number, boolean or null. */
@@ -190,25 +215,39 @@ export function createErrorReporter(client, options = {}) {
         }
     }
 
-    /** True when this error may go out now - and records that it does: the same one once in 5 minutes, any 10 in 5 minutes. */
-    function admit(key) {
+    /**
+     * True when this error may go out now - and records that it does: the same one once in 5 minutes, any 10 in 5 minutes.
+     * An error React could not catch is no repeat of the one a boundary caught a minute before: this time the app is
+     * gone. A report that doesn't say what became of it is a repeat of either.
+     */
+    function admit(key, outcome) {
         const at = now();
         for (const [known, when] of lastSent) if (at - when >= WINDOW_MS) lastSent.delete(known);
         stamps = stamps.filter((when) => at - when < WINDOW_MS);
 
-        if (lastSent.has(key) || stamps.length >= maxReports) return false;
+        const repeats = (outcome ? ['', outcome] : ['', 'caught', 'uncaught']).some((told) => lastSent.has(`${told}\n${key}`));
+        if (repeats || stamps.length >= maxReports) return false;
 
-        lastSent.set(key, at);
+        lastSent.set(`${outcome ?? ''}\n${key}`, at);
         stamps.push(at);
         return true;
     }
 
+    /** What the host calls the part of it that is on screen (component.js). One that cannot say now says nothing, and the error is told. */
+    function onScreen() {
+        try {
+            return componentOf(options.currentPage?.());
+        } catch {
+            return null;
+        }
+    }
+
     /** @returns {string|null} the report's reference, or null when it was not sent */
-    function report({ name, message, stack, kind, causes, componentStack, level, callTags, fingerprint, oldPage }) {
+    function report({ name, message, stack, kind, causes, componentStack, level, callTags, fingerprint, oldPage, reason, stackFrom, outcome }) {
         // Where the page's own code stood, not where this SDK watched it from.
         stack = ownFramesOut(stack);
         if (!client || ignore.some((re) => re.test(message) || re.test(stack ?? ''))) return null;
-        if (!admit(`${name}\n${message}\n${firstFrame(stack, message)}`)) return null;
+        if (!admit(`${reason ?? ''}\n${name}\n${message}\n${firstFrame(stack, message)}`, outcome)) return null;
 
         const eventId = uuid();
         const recording = options.currentRecording?.() ?? null;
@@ -222,8 +261,11 @@ export function createErrorReporter(client, options = {}) {
             url: win?.location?.pathname ?? '/',
             stack: stack ? markKeys(stack).slice(0, 20000) : null,
             ...(causes?.length ? { causes } : {}),
-            component: options.currentPage?.() ?? null,
+            component: onScreen(),
             component_stack: componentStack ? markKeys(componentStack).slice(0, 5000) : null,
+            ...(reason ? { reason_type: reason } : {}),
+            ...(stack && stackFrom && namesAPlace(stack, message) ? { stack_from: stackFrom } : {}),
+            ...(outcome ? { react_outcome: outcome } : {}),
             breadcrumbs: [...breadcrumbs],
             ...(Object.keys(merged).length > 0 ? { tags: merged } : {}),
             ...(fingerprint ? { fingerprint } : {}),
@@ -235,7 +277,7 @@ export function createErrorReporter(client, options = {}) {
                 : {}),
         };
 
-        send(client.ingestUrl('/v1/browser-errors'), simplePost(JSON.stringify(body), { keepalive: true })).catch(() => {});
+        send(client.ingestUrl('/v1/browser-errors'), simplePost(bodyOf(body), { keepalive: true })).catch(() => {});
 
         lastReference = eventId ? referenceFor(eventId) : null;
         options.onReported?.({ name: body.name, message: body.message, reference: lastReference });
@@ -249,11 +291,16 @@ export function createErrorReporter(client, options = {}) {
      * @returns {string|null} the report's reference, or null when it was not sent (ignored, a repeat, over the cap)
      */
     function captureException(value, opts = {}) {
-        return capture(value, opts, null);
+        return capture(value, opts);
     }
 
-    /** `by`: the old page's sign when the caller knows it (Vite's own event), else what the error says. */
-    function capture(value, { kind = 'manual', componentStack = null, level, tags: callTags, fingerprint } = {}, by) {
+    /**
+     * What this SDK knows of it besides the value, which no caller of captureException() says.
+     *
+     * `by`: the old page's sign when the caller knows it (Vite's own event), else what the error says. `made`: the
+     * Error was made here of the browser's words, so what was thrown is not known. `outcome`: what React told became of it.
+     */
+    function capture(value, { kind = 'manual', componentStack = null, level, tags: callTags, fingerprint } = {}, { by = null, made = false, outcome = null } = {}) {
         try {
             if (old.leaving()) return null; // the page reloads: what it says on its way out is no news
             const error = toError(value);
@@ -271,6 +318,9 @@ export function createErrorReporter(client, options = {}) {
                 callTags,
                 fingerprint: cleanFingerprint(fingerprint),
                 oldPage: page?.page,
+                reason: made ? null : reasonType(value),
+                stackFrom: value === error && !made ? 'reason' : 'capture',
+                outcome,
             });
             page?.then();
 
@@ -328,14 +378,14 @@ export function createErrorReporter(client, options = {}) {
         const onError = (event) => {
             // A failed <img>/<script> load fires here too, without an error object.
             if (event.error) captureException(event.error, { kind: 'error' });
-            else if (event.message) captureException(new Error(event.message), { kind: 'error' });
+            else if (event.message) capture(new Error(event.message), { kind: 'error' }, { made: true });
         };
         const onRejection = (event) => captureException(event.reason, { kind: 'unhandledrejection' });
         // Vite's preload helper: a part of the page that didn't load. An error the part's own code threw comes here
         // too, and again as the import's rejection - that one goes the usual way.
         const onPreload = (event) => {
             if (!oldPageOf(event?.payload, win.location?.href)) return;
-            capture(event.payload, { kind: 'error' }, 'vite');
+            capture(event.payload, { kind: 'error' }, { by: 'vite' });
             if (old.leaving()) event.preventDefault?.(); // the page reloads: Vite needn't throw it at the app
         };
         const onPop = () => crumb('navigation', win.location.pathname);
@@ -407,11 +457,11 @@ export function createErrorReporter(client, options = {}) {
         /** React 19 root options: errors React caught (boundaries) and ones it could not (the app unmounts). */
         reactRootOptions: ({ onUncaught } = {}) => ({
             onUncaughtError(error, info) {
-                captureException(error, { kind: 'react', componentStack: info?.componentStack });
+                capture(error, { kind: 'react', componentStack: info?.componentStack }, { outcome: 'uncaught' });
                 onUncaught?.(error, info);
             },
             onCaughtError(error, info) {
-                captureException(error, { kind: 'react', componentStack: info?.componentStack });
+                capture(error, { kind: 'react', componentStack: info?.componentStack }, { outcome: 'caught' });
             },
         }),
     };

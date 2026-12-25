@@ -40,7 +40,7 @@ import { init, createErrorReporter } from '@mybeast/errors';
 const client = init(config); // null when anything is malformed: the page goes on without it
 
 const errors = createErrorReporter(client, {
-    currentPage: () => currentComponentName,          // what is on screen
+    currentPage: () => currentComponentName,          // what is on screen: a component, a route or its pattern (below)
     maskLabel: (text, element) => keepOurWords(text), // which button labels may stay readable; default: all starred
     privateSelector: '[data-mybeast-private]',        // labels inside are always starred
     currentRecording: () => null,                     // @mybeast/sessions' current recording, when you use both
@@ -80,6 +80,15 @@ causes:
   entries of string, number, boolean or null.
 - **The cause chain** - `error.cause`, up to 4 deep, each with its name, message and stack. A cycle ends it, and a
   cause that is no error (a string) is a `Cause`.
+- **What kind of value it was** - a promise can be rejected with anything. Of a value that is no `Error` the SDK makes
+  one (`Error: 0`), with a stack of where it noticed it, not of where it broke. So the report names the kind - `error`,
+  `string`, `empty`, `number`, `bigint`, `boolean`, `null`, `undefined`, `object`, `function`, `symbol` - and says
+  whose the stack is. A word, never the value. Reject with an `Error`, and the stack is where it broke.
+- **What became of it in React** - through `reactRootOptions()`: whether an error boundary caught the error.
+- **What was on screen** - the page's path, and what your `currentPage()` calls it: a component, a route or its pattern.
+  Errors tells your pages apart by it, and groups by it an error with no line of your own code in its stack. Of an
+  address its query, its fragment and a name and a password before the domain stay on the page: they are what somebody
+  typed. A pattern's own `?` and a route behind a `#` are a part of the name (`/:lang?/orders`, `#/orders`).
 
 From code:
 
@@ -121,8 +130,8 @@ guest. The token address must be a path on the page's own origin, because the se
 - **Who it was** comes from the token only. A token for another project is ignored, and the page reports as a guest.
 - **Requests** are CORS-simple: a `text/plain` body, with the public key and the token in the query. They ride
   `fetch(…, { keepalive: true })`, so a report survives the page crashing or unloading. A preflighted request would not.
-- **A page left open keeps reporting, and a crash loop stays quiet:** the same error (name, message, first stack line)
-  is sent at most once in 5 minutes, and at most 10 reports (`maxReports`) go in any 5 minutes. Known noise
+- **A page left open keeps reporting, and a crash loop stays quiet:** the same error (kind of value, name, message,
+  first stack line) is sent at most once in 5 minutes, and at most 10 reports (`maxReports`) go in any 5 minutes. Known noise
   (extensions, `ResizeObserver`) is dropped.
 - **The steps** are paths, methods, statuses and times - see above. Console lines are text the page wrote itself, so keep
   a person's name out of what you log; the service scrubs e-mail addresses, tokens and the like again on arrival.

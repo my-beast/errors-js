@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- **What a promise was rejected with.** The number 0, the text "0" and `Error("0")` all read "Error: 0" until now, and
+  nothing told them apart. A report now says what kind of value it was (`reason_type`: `number`, `string`, `undefined`,
+  …; a word, never the value) and whose its stack is (`stack_from`): the value's own, or one this SDK made where it
+  noticed the error, which Errors no longer shows as the place it broke. A stack that names no place - a browser's own
+  "Failed to fetch dynamically imported module" - is called nobody's. Nothing to set. `NaN` and `Infinity` read as such,
+  where they read "null": an app that rejects with one gets a new issue for it.
+- **What became of an error in React.** Through `reactRootOptions()` a report says whether an error boundary caught it
+  (`react_outcome`). An error a boundary caught, and none caught a minute later, is told as both: the second was
+  dropped as a repeat, and the app was gone.
+- **`currentPage` leaves as a name.** Of an address its query stays on the page, and so do its fragment and a name and
+  a password before the domain: they are what somebody typed. A route's pattern leaves whole, its own `?` too
+  (`{id?}`, `/:lang?/orders`), and so does a route behind a `#` (`#/orders`). A key in it leaves as its kind, and no
+  more than 200 characters leave - the service refused a report with a longer one. What is no name (a route's object, a
+  function) is none, and one that throws no longer loses the report. Two things to know if yours gives an address
+  with a query: its errors with no line of your own code in the stack start new issues, once, and a filter rule of
+  yours that names such a query stops - name the path alone in it.
+- **A text cut through an emoji no longer costs the report.** Half of one is JSON that the service read nothing of. It
+  goes, from a page's reports and a server's.
+- A service from before these words ignores them, and a report without them reads "Not recorded".
 - **What the browser reports by itself**, as numbers: with `browserReports: true` (off unless asked; a list picks
   among `policy`, `deprecation`, `intervention`) the page counts what its content security policy blocked, the APIs
   the browser will remove and what it refused to do, and posts the counts - never an event, never an issue, never

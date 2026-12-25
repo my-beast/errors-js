@@ -4,6 +4,7 @@
 
 import { gzip } from 'node:zlib';
 import { promisify } from 'node:util';
+import { bodyOf } from '../transport.js';
 
 const gzipped = promisify(gzip);
 export const TIMEOUT_MS = 3000;
@@ -16,7 +17,7 @@ const headers = (secret, extra = {}) => ({ Authorization: `Bearer ${secret}`, Ac
  * @returns {Promise<{accepted?: number, duplicates?: number, refused?: Array<{event_id: string, reason: string}>}>}
  */
 export async function postEvents({ url, secret, events, fetch = globalThis.fetch }) {
-    const body = await gzipped(Buffer.from(JSON.stringify({ events })));
+    const body = await gzipped(Buffer.from(bodyOf({ events })));
     const response = await fetch(`${url}/v1/errors`, {
         method: 'POST',
         headers: headers(secret, { 'Content-Type': 'application/json', 'Content-Encoding': 'gzip' }),

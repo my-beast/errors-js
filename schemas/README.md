@@ -12,6 +12,7 @@ SDKs. Paths are below `MYBEAST_ERRORS_URL` (`…/errors`).
 | `v1/fixtures/client-token.json` | One token, fixed: the PHP SDK must mint it byte for byte, the service accept it, the JS SDK read it |
 | `v1/error-event.schema.json` | One error from a server SDK (`POST /v1/errors`, batches of up to 100, gzip) |
 | `v1/browser-error.schema.json` | One error from a page (`POST /v1/browser-errors?key=…&t=…`, text/plain) |
+| `v1/fixtures/places.json` | What a page calls its part (`component`), and what of it leaves the page and is kept: the browser's SDK and the service give the same answers |
 | `v1/relayed-browser-errors.schema.json` | Pages' errors the host received itself and passes on (`POST /v1/relayed/browser-errors`, batches of up to 100, gzip) |
 | `v1/transaction.schema.json` | One measured request or job, when the host turned performance on (`POST /v1/transactions`, batches of up to 100, gzip) |
 | `v1/checkin.schema.json` | A host saying it can reach the service (`POST /v1/checkins`): its scheduler's hourly beat, or - `by` - the end of a request, a job or a command on a host with no scheduler |
@@ -50,6 +51,26 @@ yet and the deploy removed that release's files, the load fails. The page's repo
 - With no newer release, or no release, the report goes where its error always went, `old_page` kept beside it: the
   release itself may lack the file.
 - A project's own rule that drops "ChunkLoadError" meets the report as the page sent it, first.
+
+## What a page was given
+
+A promise can be rejected with any value there is, and an app can report any. Of one that is no Error the SDK makes an
+Error, with a stack of its own: the number 0, the text "0" and `Error("0")` all arrive as `Error: 0`. A page's report
+says beside it what it was given (`v1/browser-error.schema.json`):
+
+- `reason_type`: the value's kind - `error`, `string`, `empty`, `number`, `bigint`, `boolean`, `null`, `undefined`,
+  `object`, `function`, `symbol`. A word alone: never the value, a class's name or a key of an object.
+- `stack_from`: `reason` for the value's own stack, `capture` for one the SDK made where it noticed the error. Such
+  frames are no place of the error: an issue's page says so, and names none of them as where it broke, as an issue's
+  place or as a file it is found by.
+- `react_outcome`: what React told became of its error, `caught` by an error boundary or `uncaught`.
+
+All three may be left out or null. A report without them is an older SDK's: the pages say "Not recorded" and guess
+nothing. A word the service doesn't know reads the same. No report is refused, dropped, grouped or counted another way
+for any of them: an event lands in the issue it would have landed in.
+
+A page's domain is never the report's own word. It is the origin the door let the page in by, or the one its host
+passes on, and is kept as the tag `origin`; of `url` the path is kept, with the keys of its query and no value.
 
 ## Which server
 
