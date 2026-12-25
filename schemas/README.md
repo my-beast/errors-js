@@ -126,6 +126,38 @@ A host of the app's own site (its project's origins) or of its own network (`loc
 address) is never another service, and an IP address is never kept. Grouping does not change: whose side it failed on
 is the event's and its issue's, not the fingerprint's.
 
+## A Livewire update
+
+Every Livewire page posts to one route, so an event's route doesn't say what ran. An event of such an update says what
+it was for in `context.livewire`, which mybeast/errors-laravel reads from the request's body:
+
+- `component` and `method`: the first component of the request and the first thing asked of it - a method it calls,
+  else `set <property>` for a field that changed, `null` for neither. `more`: how many components came with it.
+- `components`, only where the request asked for more than one thing - a method, and a field sent along with it, are
+  two -: up to five components `{name, actions, more}`, each with up to five different actions of its first fifty; its
+  `more` counts the others and those with no name to give. Livewire's own calls that run nothing (`$commit`, which its
+  version 4 sends beside a field that changes at once, `$set`, `$sync`, `$refresh`) are left out where anything else
+  was asked.
+- Livewire takes a request's components in turn, sets the fields of each and then calls its methods, and nothing says
+  which of it broke. So where there was more than one thing an issue's page lists them and blames none, and
+  `transaction` is the route's name - or `livewire <component>`, when every component of it was that one, and
+  `livewire <component>::<action>`, when each of them was asked that one thing. Of a request with one component the
+  error's own calls say which half it came out of (`HandleComponents->updateProperties`, `->callMethods`): then only
+  that half is here.
+- An event without `components` is read by the other three: with `more` above 0 its `method` isn't said to be what ran.
+  Nor is it where the event's frames say that a field was being set: mybeast/errors-laravel 0.2 named the method and
+  sent no word of the fields.
+- Names from the app's code and counts, never a value: a component is letters, digits and `. _ : \ / -`, at most 150;
+  an action at most 80. A step of a property's path that may be a key of the page's data is `*` (`set rows.*.name`),
+  in every field that names an action: these, `transaction`, its tag, the step before the error and a measured
+  request's name. `v1/fixtures/livewire-actions.json` holds the examples, and both suites give its answers; the service
+  reads a key out of what an older package sent by the same rule.
+- Whatever else a sender puts there is dropped, and what isn't of this shape reads as not recorded. No event is
+  refused, grouped or counted another way for it.
+
+The tag `livewire` is the first component's name, in a batch too: what its exact counts are kept by (below). It says
+which update an event was in, not what failed.
+
 ## Exact counts
 
 `POST /v1/counts`, with the server secret, `{"id", "environment", "counts": [...]}`, gzip when it says so
@@ -273,6 +305,34 @@ The same bytes sent again for the same map change nothing and answer 201. Groupi
 path: an issue's key is filled from a map only for a file named with a hyphen and eight characters before `.js`, as
 before; every other map is for showing the source. `mybeast:errors-release` (Laravel) sends `asset` for each map it
 finds. No command uploads a Next.js build's maps yet: its deploy sends each with this call, 120 calls a minute at most.
+
+## Which run an error is of
+
+A queue worker and a scheduler run one thing after another in one process. A failed job's error is reported after the
+job's last event, a worker runs into errors of its own between two jobs, and an app may report an exception long after
+it kept it. So an event says whose run it is of, and what it doesn't know it says too. mybeast/errors-laravel does so
+since 24.12.2026; until then an event carried whichever job had started last.
+
+- `context.job.execution`: the id of this one run of the job, a UUID made as it starts. The next try is another run,
+  and so is the same job delivered twice; `uuid` is the job's, one for all of them. Only an event with it is said to be
+  of that run.
+- `execution: null`: the job ran when the error was reported, and the error isn't known to be of it - the app caught it
+  in another job, or before the worker began. It comes with the job's name, queue, try and uuid, and nobody's `subject`.
+- No `execution` at all: an SDK from before it. The job is the one the error was reported with, and no more is said.
+- `context.job.logs`: whose log lines `request_id` opens. `own`: this run's. `queued-by`: those of what queued the job -
+  a request, a command, another job - and of every job that queued. Left out where that isn't known.
+- `context.worker` `{last_job}`: the queue worker's own error, between two jobs: it asked whether to restart, or went
+  for the next one. There is no `context.job`, and nobody's `subject`. `last_job` is the class of the job it ran
+  before - it need not have to do with the error - or null.
+- `context.task` `{key, name, cron}`: the scheduled task it happened in. `key` is the one its runs go under
+  (`v1/task-report.schema.json`). `name` comes from the app's code alone - a queued job's class, where a closure is
+  written, a command's first word -, never what the app calls the task: that came with its runs. A command of the
+  schedule runs in a process of its own, which doesn't know that a schedule started it: its errors name no task.
+- An event of an older SDK whose stack shows the worker's loop, and no job being run, was made between two jobs. The
+  service reads it so: the job it names becomes `context.worker.last_job` (with `settled: true`), and the SDK's own tags
+  of that job go. Its steps and the app's own tags and facts stay, and may be of that job.
+
+Every one of them may be missing, and none of them is a reason to refuse an event, or to group it another way.
 
 ## A job that died
 
