@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **A pressed e-mail or phone link no longer leaves with the address or the number.** A URL calls what stands behind
+  `mailto:` or `tel:` its "path", so the step before an error held it: `link → anna@example.com`. It now holds the kind
+  alone, `link → mailto:`, and so does any link that is no web page's (`sms:`, `whatsapp:`, `data:`, `javascript:`).
+  A link to another origin leaves that host alone (`link → wa.me`): its path can be a number or a name as well, and it
+  read as a path of your own. Where the host is an IP address or a number somebody typed (`http://040-1234567`,
+  `http://tel.040-1234567`), the kind alone. A `fetch` of a `data:` address, whose "path" is the content itself, leaves
+  as `data`, and one of a `blob:` as `blob`. The exported `pathOnly()` gives the kind for such addresses too. Nothing
+  to set.
+- **A stack leaves without the page's query.** A browser names a script that stands in the page itself by the page's
+  whole address, `https://app.example.com/reset?token=…:22:11`. The service drops the query and the fragment on
+  arrival; now they stay on the page, in a cause's stack and in React's component stack too. Errors group as before,
+  but for two in Chrome and Edge that start a new issue, once: an error of a script in the page itself, where the
+  page's query or fragment has a `)` in it, and one whose message is over 20,000 characters and full of such addresses.
+  Their places could not be read until now.
 - **What a promise was rejected with.** The number 0, the text "0" and `Error("0")` all read "Error: 0" until now, and
   nothing told them apart. A report now says what kind of value it was (`reason_type`: `number`, `string`, `undefined`,
   …; a word, never the value) and whose its stack is (`stack_from`): the value's own, or one this SDK made where it

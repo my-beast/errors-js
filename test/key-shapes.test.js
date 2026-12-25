@@ -47,6 +47,26 @@ test('a key in a host’s fact or a tag is named too', () => {
     assert.deepEqual(scrubValue({ aws: { key: aws, region: 'eu-north-1' } }), { aws: { key: '[secret:aws]', region: 'eu-north-1' } });
 });
 
+test('a key in JSON right behind an address with a query leaves no page: Chrome begins a stack with the message', () => {
+    const { token, public_key: publicKey } = clientTokenFixture();
+    const client = init({ url: 'https://rec.example.com', key: publicKey, env: 'production', release: 'r-9', token });
+
+    for (const example of fixture.examples) {
+        const key = keyOf(example.key);
+        const words = `Not saved: ${JSON.stringify({ hook: 'https://shop.example.com/hook?store=7', key })}`;
+        const sent = [];
+        const reporter = createErrorReporter(client, { window: { location: { pathname: '/' } }, fetch: async (url, call) => sent.push(JSON.parse(call.body)) });
+
+        reporter.captureException(new Error(words, { cause: new Error(words) }), { kind: 'react', componentStack: `\n    at Form (${words})` });
+
+        const { message, stack, causes, component_stack: components } = sent[0];
+        assert.ok(message.includes(`[secret:${example.kind}]`), example.kind);
+        for (const text of [message, stack, causes[0].stack, components]) {
+            assert.ok(!text.includes(JSON.stringify(key).slice(-20, -1)), example.kind);
+        }
+    }
+});
+
 test('a page sends no key: its message, stack, causes, steps and tags carry the markers', () => {
     const stripe = keyOf(fixture.examples.find((example) => example.kind === 'stripe').key);
     const github = keyOf(fixture.examples.find((example) => example.kind === 'github').key);

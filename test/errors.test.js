@@ -95,6 +95,45 @@ test('labels leave starred unless the host keeps its own words; private parts al
     assert.deepEqual(sent[0].body.breadcrumbs.map((c) => c.message), ['Save', '**** ********', '****', 'link → /tenants/5']);
 });
 
+test('a pressed e-mail, phone or messaging link leaves neither the address nor the number', () => {
+    const { sent, win, reporter } = setup({ maskLabel: (text) => text });
+    const press = (href) => win.document.click({ target: { closest: () => element('A', 'Write to Anna', { href }) } });
+
+    press('mailto:anna.virtanen@example.com?subject=Your%20lease');
+    press('tel:+358401234567');
+    press('sms:0401234567?body=Hello');
+    press('https://wa.me/358401234567');
+    press('data:text/csv,Anna%20Virtanen;0401234567');
+    reporter.captureException(new Error('after clicks'));
+
+    assert.deepEqual(sent[0].body.breadcrumbs.map((c) => c.message), ['link → mailto:', 'link → tel:', 'link → sms:', 'link → wa.me', 'link → data:']);
+    assert.doesNotMatch(JSON.stringify(sent[0].body), /anna|virtanen|401234567|your.{0,3}lease|hello/i);
+    assert.ok(schema(sent[0].body), JSON.stringify(schema.errors));
+});
+
+test('a script in the page itself is named without the page\'s query, in the stack, its causes and React\'s', () => {
+    const { sent, reporter } = setup();
+    const place = 'https://app.example.com/reset?token=s3cr3t&to=anna.virtanen@example.com:22:11';
+    const thrown = (message, cause) => Object.assign(new TypeError(message, { cause }), { stack: `TypeError: ${message}\n    at save (${place})` });
+
+    reporter.captureException(thrown('Not saved', thrown('No answer')), { kind: 'react', componentStack: `\n    at Form (${place})` });
+
+    const { stack, causes, component_stack: components } = sent[0].body;
+    assert.equal(stack, 'TypeError: Not saved\n    at save (https://app.example.com/reset:22:11)');
+    assert.equal(causes[0].stack, 'TypeError: No answer\n    at save (https://app.example.com/reset:22:11)');
+    assert.equal(components, '\n    at Form (https://app.example.com/reset:22:11)');
+    assert.doesNotMatch(JSON.stringify(sent[0].body), /s3cr3t|anna|virtanen/i);
+});
+
+test('a component stack that is no text never costs the report', () => {
+    const { sent, reporter } = setup();
+
+    reporter.captureException(new Error('render'), { kind: 'react', componentStack: { componentStack: '\n    at Form' } });
+
+    assert.equal(sent.length, 1);
+    assert.ok(schema(sent[0].body), JSON.stringify(schema.errors));
+});
+
 test('without a host masker every label is starred', () => {
     const { sent, win, reporter } = setup();
 

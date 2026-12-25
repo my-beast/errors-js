@@ -181,7 +181,7 @@ export function createErrorReporter(client: ErrorsClient | null, options?: Error
 
 /** Every letter and digit as a star: the shape stays, the words go. */
 export function star(text: unknown): string;
-/** The path of a URL, without its query or fragment. */
+/** The path of a URL, without its query or fragment; of one that is no page's (`mailto:`, `tel:`, `data:`) the kind alone. */
 export function pathOnly(url: string, base?: string): string;
 /** "7F3A9C21": the service's reference for an event id. */
 export function referenceFor(eventId: string): string;

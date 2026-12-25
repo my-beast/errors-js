@@ -27,6 +27,7 @@
 // With `browserReports` the page also counts what the browser reports by itself - what its content security policy
 // blocked, deprecations, interventions - and posts the numbers (browser-reports.js). Off unless asked.
 
+import { linkTarget, pathOnly, placesOnly } from './address.js';
 import { browserReports } from './browser-reports.js';
 import { componentOf } from './component.js';
 import { instrumentConsole, instrumentHttp, ownFramesOut, wrapperFile } from './instrument.js';
@@ -46,15 +47,6 @@ const IGNORED = [/ResizeObserver loop/i, /^Script error\.?$/i, /chrome-extension
 
 /** Every letter and digit as a star: the shape stays, the words go. */
 export const star = (text) => String(text).replace(/[\p{L}\p{N}]/gu, '*');
-
-/** The path of a URL, without its query (search terms can be names) or fragment. */
-export function pathOnly(url, base = 'http://localhost') {
-    try {
-        return new URL(url, base).pathname;
-    } catch {
-        return '';
-    }
-}
 
 /** "7F3A9C21" - what a person quotes; the service's reference for the same event. */
 export const referenceFor = (eventId) => eventId.replace(/-/g, '').slice(-8).toUpperCase();
@@ -88,7 +80,7 @@ function causeOf(value) {
         return {
             name: String(value.name || 'Error').slice(0, 200),
             message: markKeys(String(value.message ?? '')).slice(0, 2000),
-            stack: value.stack ? markKeys(ownFramesOut(String(value.stack))).slice(0, 20000) : null,
+            stack: value.stack ? placesOnly(markKeys(ownFramesOut(String(value.stack)))).slice(0, 20000) : null,
         };
     }
 
@@ -259,10 +251,10 @@ export function createErrorReporter(client, options = {}) {
             kind,
             ...(levelOr(level, null) ? { level } : {}),
             url: win?.location?.pathname ?? '/',
-            stack: stack ? markKeys(stack).slice(0, 20000) : null,
+            stack: stack ? placesOnly(markKeys(stack)).slice(0, 20000) : null,
             ...(causes?.length ? { causes } : {}),
             component: onScreen(),
-            component_stack: componentStack ? markKeys(componentStack).slice(0, 5000) : null,
+            component_stack: componentStack ? placesOnly(markKeys(componentStack)).slice(0, 5000) : null,
             ...(reason ? { reason_type: reason } : {}),
             ...(stack && stackFrom && namesAPlace(stack, message) ? { stack_from: stackFrom } : {}),
             ...(outcome ? { react_outcome: outcome } : {}),
@@ -394,7 +386,7 @@ export function createErrorReporter(client, options = {}) {
             const element = target && typeof target.closest === 'function' ? target.closest('button, a, [role="button"]') : null;
             if (!element) return;
             if (element.tagName === 'A') {
-                crumb('ui.click', `link → ${pathOnly(element.getAttribute('href') || '', win.location.href)}`);
+                crumb('ui.click', `link → ${linkTarget(element.getAttribute('href') || '', win.location.href)}`);
                 return;
             }
             crumb('ui.click', label(element));

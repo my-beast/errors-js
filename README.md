@@ -66,14 +66,15 @@ errors.install();                                     // once, before the app re
 Besides the error, a report carries the steps before it (at most 30, oldest dropped) and, when the error has them, its
 causes:
 
-- **`ui.click`, `navigation`** - a pressed control's label (starred, see below) and the page's changes: the path only.
+- **`ui.click`, `navigation`** - a pressed control's label (starred, see below), where a pressed link leads (its path;
+  another origin: its host alone; `mailto:` or `tel:`: that word alone) and the page's changes: the path only.
 - **`http`** - every `fetch` and `XMLHttpRequest` the page makes, noted when it ends: the path with no query (another
-  origin: its host and path), and `{method, status, ms}` - status `0` when nothing answered -, with another origin's
-  host alone as `host` (never an IP address): how Errors tells a call to Stripe that never answered from your page's
-  own failure. Never a body, a header or a query value. Left out: the SDK's own calls and the token address, the calls another My Beast SDK on the page makes
-  by itself (`@mybeast/sessions`' uploads) and the addresses you name in `ignoreCalls` - see below. The wrapping
-  changes nothing for the page: same promise, same errors, and a second `install()` does not wrap twice.
-  `http: false` turns it off.
+  origin: its host and path; a `data:` or `blob:` address: that word alone), and `{method, status, ms}` - status `0`
+  when nothing answered -, with another origin's host alone as `host` (never an IP address): how Errors tells a call to
+  Stripe that never answered from your page's own failure. Never a body, a header or a query value. Left out: the SDK's
+  own calls and the token address, the calls another My Beast SDK on the page makes by itself (`@mybeast/sessions`'
+  uploads) and the addresses you name in `ignoreCalls` - see below. The wrapping changes nothing for the page: same
+  promise, same errors, and a second `install()` does not wrap twice. `http: false` turns it off.
 - **`console`** - what the page writes with `console.error` and `console.warn`: strings joined, anything else by its type
   (`[object]`, `[Error: message]`), cut to 300 characters. The console still prints it. `console: false` turns it off.
 - **`note`** - your own: `errors.addBreadcrumb('Opened the import wizard', { step: 2 })`. `data` keeps at most 6
@@ -125,8 +126,11 @@ adds `GET /mybeast/errors/token`, where the person's own session decides who), o
 guest. The token address must be a path on the page's own origin, because the session cookie goes with it.
 
 **What leaves the page:**
-- **Fail closed:** a pressed control's label leaves starred unless `maskLabel` keeps it. Links leave only their
-  path, never the query.
+- **Fail closed:** a pressed control's label leaves starred unless `maskLabel` keeps it. A link on the page's own origin
+  leaves its path, never the query; one to another origin that host alone, never a number, an IP address or a port (the
+  path of `https://wa.me/358…` is somebody's number); any other link its kind alone: `mailto:`, `tel:`, never the
+  address or the number. The address of a script in a stack leaves without a query or a fragment: a script that stands
+  in the page itself is named by the page's own.
 - **Who it was** comes from the token only. A token for another project is ignored, and the page reports as a guest.
 - **Requests** are CORS-simple: a `text/plain` body, with the public key and the token in the query. They ride
   `fetch(…, { keepalive: true })`, so a report survives the page crashing or unloading. A preflighted request would not.

@@ -5,11 +5,13 @@
 // that puts the original back (the reporter's uninstall(), for tests); a function already wrapped is never wrapped
 // again (install() twice, or two reporters on one page: the first one records).
 //
-// Privacy, fail closed: a call is its method, its path with no query (another origin: its host and the path), its status
-// and how long it took - never a body, a header or a query value. Another origin's call also carries its host alone
+// Privacy, fail closed: a call is its method, its path with no query (another origin: its host and the path; an address
+// that goes nowhere, `data:` or `blob:`: its kind alone - address.js), its status and how long it took - never a body, a
+// header or a query value. Another origin's call also carries its host alone
 // (`data.host`, never an IP address), which is how Errors tells another service's failure from the page's own. A
 // console line is cut to 300 characters; only strings are written out, everything else by its type.
 
+import { callTarget, hostName } from './address.js';
 import { noteCall } from './calls.js';
 
 const WRAPPED = Symbol.for('mybeast.errors.wrapped');
@@ -17,24 +19,12 @@ const XHR = Symbol('mybeast.errors.xhr');
 
 const CONSOLE_MAX = 300;
 
-/** How a call is named: its path on the page's own origin, `host/path` on another; never a query. */
-export function callTarget(url, base = 'http://localhost') {
-    try {
-        const target = new URL(url, base);
-        return target.origin === new URL(base).origin ? target.pathname : `${target.host}${target.pathname}`;
-    } catch {
-        return '';
-    }
-}
-
 /** The host of a call to another origin, alone - no port, never an IP address -; null for the page's own. */
 export function callHost(url, base = 'http://localhost') {
     try {
         const target = new URL(url, base);
-        if (target.origin === new URL(base).origin) return null;
-        const host = target.hostname.toLowerCase().replace(/\.$/, '');
 
-        return host === '' || host.startsWith('[') || /^\d{1,3}(\.\d{1,3}){3}$/.test(host) ? null : host;
+        return target.origin === new URL(base).origin ? null : hostName(target);
     } catch {
         return null;
     }

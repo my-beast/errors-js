@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { init } from '../src/client.js';
 import { causesOf, createErrorReporter } from '../src/errors.js';
-import { callHost, callTarget, ownFramesOut } from '../src/instrument.js';
+import { callHost, ownFramesOut } from '../src/instrument.js';
 import { clientTokenFixture, readJson, root, schemaDir } from './fixtures.js';
 
 const { token, public_key: key } = clientTokenFixture();
@@ -552,11 +552,23 @@ test('callHost: another origin\'s host alone, lower case and with no port; none 
     assert.equal(callHost('http://10.1.2.3/a', 'https://app.example.com/'), null);
     assert.equal(callHost('http://[::1]:8080/a', 'https://app.example.com/'), null);
     assert.equal(callHost('http://[bad', 'https://app.example.com/'), null);
+    assert.equal(callHost('http://040-1234567/a', 'https://app.example.com/'), null);
+    assert.equal(callHost('tel://0401234567', 'https://app.example.com/'), null);
+    assert.equal(callHost('skype://anna.virtanen', 'https://app.example.com/'), null);
 });
 
-test('callTarget: the path on the page\'s origin, host and path elsewhere, never a query', () => {
-    assert.equal(callTarget('/a/b?x=1#f', 'https://app.example.com/z'), '/a/b');
-    assert.equal(callTarget('https://app.example.com/a?x=1', 'https://app.example.com/z'), '/a');
-    assert.equal(callTarget('https://api.example.org:8443/a?x=1', 'https://app.example.com/z'), 'api.example.org:8443/a');
-    assert.equal(callTarget('http://[bad', 'https://app.example.com'), '');
+test('a call that goes nowhere - a canvas or a file as data:, a blob: - is its kind alone, by fetch and by XMLHttpRequest', async () => {
+    const { sent, win, reporter } = setup();
+
+    await win.fetch('data:text/csv;charset=utf-8,Anna%20Virtanen;0401234567');
+    await win.fetch(new Request('data:image/png;base64,iVBORw0KGgoAnna'));
+    const xhr = new win.XMLHttpRequest();
+    xhr.open('GET', 'blob:https://app.example.com/0b1c2d3e-0000-4000-8000-000000000000');
+    xhr.send();
+    await new Promise((resolve) => setTimeout(resolve));
+    reporter.captureException(new Error('after the calls'));
+
+    assert.deepEqual(crumbs(sent).map((c) => [c.message, c.data.method, c.data.host]), [['data', 'GET', undefined], ['data', 'GET', undefined], ['blob', 'GET', undefined]]);
+    assert.doesNotMatch(JSON.stringify(sent[0].body), /anna|401234567|iVBOR|0b1c2d3e/i);
+    fits(sent[0].body);
 });
