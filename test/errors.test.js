@@ -115,6 +115,20 @@ test('a maskLabel that fails or gives no text leaves the label starred, and the 
     assert.deepEqual(sent[0].body.breadcrumbs.map((c) => c.message), ['']);
 });
 
+test('a currentRecording or an onReported that fails costs neither the report nor its reference', () => {
+    const fails = () => { throw new TypeError('recorder is undefined'); };
+    const { sent, reporter } = setup({ currentRecording: fails, onReported: fails });
+
+    const reference = reporter.captureException(new Error('boom'));
+
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].body.message, 'boom');
+    assert.equal('recording_id' in sent[0].body, false);
+    assert.match(reference, /^[0-9A-F]{8}$/);
+    assert.equal(reporter.lastReference(), reference);
+    assert.ok(schema(sent[0].body), JSON.stringify(schema.errors));
+});
+
 test('a pressed e-mail, phone or messaging link leaves neither the address nor the number', () => {
     const { sent, win, reporter } = setup({ maskLabel: (text) => text });
     const press = (href) => win.document.click({ target: { closest: () => element('A', 'Write to Anna', { href }) } });

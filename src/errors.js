@@ -234,6 +234,15 @@ export function createErrorReporter(client, options = {}) {
         }
     }
 
+    /** @mybeast/sessions' recording. One that fails names none, and the error is told. */
+    function recordingNow() {
+        try {
+            return options.currentRecording?.() ?? null;
+        } catch {
+            return null;
+        }
+    }
+
     /** @returns {string|null} the report's reference, or null when it was not sent */
     function report({ name, message, stack, kind, causes, componentStack, level, callTags, fingerprint, oldPage, reason, stackFrom, outcome }) {
         // Where the page's own code stood, not where this SDK watched it from.
@@ -242,7 +251,7 @@ export function createErrorReporter(client, options = {}) {
         if (!admit(`${reason ?? ''}\n${name}\n${message}\n${firstFrame(stack, message)}`, outcome)) return null;
 
         const eventId = uuid();
-        const recording = options.currentRecording?.() ?? null;
+        const recording = recordingNow();
         const merged = mergeTags(tags, callTags);
         const body = {
             ...(eventId ? { event_id: eventId } : {}),
@@ -272,7 +281,11 @@ export function createErrorReporter(client, options = {}) {
         send(client.ingestUrl('/v1/browser-errors'), simplePost(bodyOf(body), { keepalive: true })).catch(() => {});
 
         lastReference = eventId ? referenceFor(eventId) : null;
-        options.onReported?.({ name: body.name, message: body.message, reference: lastReference });
+        try {
+            options.onReported?.({ name: body.name, message: body.message, reference: lastReference });
+        } catch {
+            /* the report is out: its reference is given all the same */
+        }
 
         return lastReference;
     }

@@ -177,6 +177,16 @@ test('with reloadOldPages the page reloads once, and never twice for the same re
     assert.equal(second.told[0].why, 'again');
 });
 
+test('an onReported that fails holds back no reload', () => {
+    const { sent, told, win } = load({ reloadOldPages: true, onReported: () => { throw new TypeError('banner is undefined'); } });
+
+    win.fire('unhandledrejection', { reason: chrome() });
+
+    assert.equal(sent.length, 1);
+    assert.deepEqual(told.map((info) => info.reloading), [true]);
+    assert.equal(win.reloads, 1);
+});
+
 test('a later release reloads once again, but never within a minute of the last reload', () => {
     const storage = tabStorage();
     let clock = 5_000_000;

@@ -35,6 +35,9 @@
 - **A `maskLabel` that fails is no error of the page.** One that threw did so in the page's own click: the browser told
   the page of an error in it, and the press left no step. The label now leaves starred, there and where `maskLabel`
   gives no text. Nothing to set.
+- **A `currentRecording` or an `onReported` that fails costs no report.** The first lost the error it was asked about.
+  The second lost the report's reference, and on a page still on an old release the reload that `reloadOldPages`
+  promised: the page then stayed as it was and told of no error any more. Nothing to set.
 - **A text cut through an emoji no longer costs the report.** Half of one is JSON that the service read nothing of. It
   goes, from a page's reports and a server's.
 - A service from before these words ignores them, and a report without them reads "Not recorded".
