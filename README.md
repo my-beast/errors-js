@@ -126,11 +126,11 @@ adds `GET /mybeast/errors/token`, where the person's own session decides who), o
 guest. The token address must be a path on the page's own origin, because the session cookie goes with it.
 
 **What leaves the page:**
-- **Fail closed:** a pressed control's label leaves starred unless `maskLabel` keeps it. A link on the page's own origin
-  leaves its path, never the query; one to another origin that host alone, never a number, an IP address or a port (the
-  path of `https://wa.me/358…` is somebody's number); any other link its kind alone: `mailto:`, `tel:`, never the
-  address or the number. The address of a script in a stack leaves without a query or a fragment: a script that stands
-  in the page itself is named by the page's own.
+- **Fail closed:** a pressed control's label leaves starred unless `maskLabel` keeps it, and so it does where
+  `maskLabel` fails. A link on the page's own origin leaves its path, never the query; one to another origin that host
+  alone, never a number, an IP address or a port (the path of `https://wa.me/358…` is somebody's number); any other link
+  its kind alone: `mailto:`, `tel:`, never the address or the number. The address of a script in a stack leaves without
+  a query or a fragment: a script that stands in the page itself is named by the page's own.
 - **Who it was** comes from the token only. A token for another project is ignored, and the page reports as a guest.
 - **Requests** are CORS-simple: a `text/plain` body, with the public key and the token in the query. They ride
   `fetch(…, { keepalive: true })`, so a report survives the page crashing or unloading. A preflighted request would not.

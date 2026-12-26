@@ -32,6 +32,9 @@
   function) is none, and one that throws no longer loses the report. Two things to know if yours gives an address
   with a query: its errors with no line of your own code in the stack start new issues, once, and a filter rule of
   yours that names such a query stops - name the path alone in it.
+- **A `maskLabel` that fails is no error of the page.** One that threw did so in the page's own click: the browser told
+  the page of an error in it, and the press left no step. The label now leaves starred, there and where `maskLabel`
+  gives no text. Nothing to set.
 - **A text cut through an emoji no longer costs the report.** Half of one is JSON that the service read nothing of. It
   goes, from a page's reports and a server's.
 - A service from before these words ignores them, and a report without them reads "Not recorded".

@@ -357,10 +357,17 @@ export function createErrorReporter(client, options = {}) {
 
     const setTags = (values) => Object.entries(values ?? {}).forEach(([name, value]) => setTag(name, value));
 
+    /** A pressed control's words. Where `maskLabel` fails or gives no text they leave starred, and the page hears nothing of it. */
     function label(element) {
         const text = element.getAttribute('aria-label') || element.textContent?.trim().slice(0, 40) || element.tagName.toLowerCase();
         if (element.closest(privateSelector)) return star(text);
-        return options.maskLabel ? options.maskLabel(text, element) : star(text);
+        try {
+            const kept = options.maskLabel?.(text, element);
+            if (typeof kept === 'string') return kept;
+        } catch {
+            /* starred, below */
+        }
+        return star(text);
     }
 
     /** Listens on the window: call once, before the app renders. A second call does nothing. */

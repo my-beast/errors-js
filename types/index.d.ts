@@ -94,7 +94,7 @@ export interface ErrorReporterOptions {
     currentPage?: () => string | null;
     /** @mybeast/sessions' current recording, when the page uses both. */
     currentRecording?: () => { id: string; startedAt: number } | null;
-    /** Which pressed labels may stay readable. Default: every one starred. */
+    /** Which pressed labels may stay readable. Default: every one starred, and so is one it throws on or gives no text for. */
     maskLabel?: (label: string, element: Element) => string;
     onReported?: (detail: ReportedDetail) => void;
     /**

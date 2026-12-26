@@ -95,6 +95,26 @@ test('labels leave starred unless the host keeps its own words; private parts al
     assert.deepEqual(sent[0].body.breadcrumbs.map((c) => c.message), ['Save', '**** ********', '****', 'link → /tenants/5']);
 });
 
+test('a maskLabel that fails or gives no text leaves the label starred, and the page hears nothing of it', () => {
+    const failing = [() => { throw new TypeError('ourWords is undefined'); }, () => undefined, () => null, () => 7, () => ({})];
+
+    for (const maskLabel of failing) {
+        const { sent, win, reporter } = setup({ maskLabel });
+
+        assert.doesNotThrow(() => win.document.click({ target: { closest: () => element('BUTTON', 'Aino Virtanen') } }));
+        reporter.captureException(new Error('after the click'));
+
+        assert.deepEqual(sent[0].body.breadcrumbs.map((c) => c.message), ['**** ********'], String(maskLabel));
+        assert.ok(schema(sent[0].body), JSON.stringify(schema.errors));
+    }
+
+    // No words at all is what the app said.
+    const { sent, win, reporter } = setup({ maskLabel: () => '' });
+    win.document.click({ target: { closest: () => element('BUTTON', 'Aino Virtanen') } });
+    reporter.captureException(new Error('after the click'));
+    assert.deepEqual(sent[0].body.breadcrumbs.map((c) => c.message), ['']);
+});
+
 test('a pressed e-mail, phone or messaging link leaves neither the address nor the number', () => {
     const { sent, win, reporter } = setup({ maskLabel: (text) => text });
     const press = (href) => win.document.click({ target: { closest: () => element('A', 'Write to Anna', { href }) } });
