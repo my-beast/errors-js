@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 - 2026-12-26
 
 - **A pressed e-mail or phone link no longer leaves with the address or the number.** A URL calls what stands behind
   `mailto:` or `tel:` its "path", so the step before an error held it: `link → anna@example.com`. It now holds the kind
